@@ -1,0 +1,90 @@
+---
+title: Introduction
+description: What PySage100 is, what it can do today, and the principles behind it.
+---
+
+**PySage100** is the community name of `sage100`, an open-source Python SDK for
+**Sage 100 (France) Objets Métiers**, the Windows COM API of Sage 100
+Comptabilité and Gestion commerciale. It gives Python developers typed,
+predictable access to Sage business objects without writing C# or VBA.
+
+<Callout type="warning" title="Pre-alpha: read this first">
+The library is at version **0.2.0.dev0**. Every Sage-facing feature is
+implemented from the Sage Objets Métiers v12 reference and covered by unit
+tests against a simulated COM server, but **nothing has been verified on a real
+Sage installation yet**. Business objects are **read-only**. Use a test company,
+never production data, and please share your results through a
+[compatibility report](/compatibility).
+</Callout>
+
+## What it does today
+
+| Capability | Status |
+|---|---|
+| Diagnose whether this Python can load Sage's COM classes (`python -m sage100 doctor`) | <Status kind="tested" /> |
+| Open and close accounting (`.mae`) and commercial (`.gcm`) companies, file or SQL Server | <Status kind="pending" /> |
+| Thread-safe COM layer: apartment management, thread-affinity checks, strict value conversion, HRESULT-based exceptions | <Status kind="tested" /> |
+| Read journals, general accounts, third parties, customers, suppliers, currencies and taxes | <Status kind="pending" /> |
+| Read articles (with stock figures), article families and depots | <Status kind="pending" /> |
+| Sage enumerations resolved by name from the installed type library | <Status kind="tested" /> |
+| Low-level access to any Sage member through `.raw` | <Status kind="unverified" /> |
+| Writing data, accounting entries (`IPMEncoder`), sales and purchase documents | <Status kind="planned" /> |
+
+The legend: <Status kind="tested" /> is covered by the project's unit tests,
+<Status kind="pending" /> is implemented and unit-tested but waits for confirmation
+on a real Sage installation, <Status kind="planned" /> is not implemented. The
+full list is in the [feature inventory](/docs/feature-inventory).
+
+## A first look
+
+```python
+from sage100 import Credentials, open_accounting
+
+with open_accounting(r"C:\Sage\Data\BIJOU.mae", credentials=Credentials.from_env()) as cpta:
+    carat = cpta.customers.read("CARAT")
+    print(carat.ct_intitule, carat.solde())
+
+    for journal in cpta.journals.list():
+        print(journal.jo_num, journal.jo_intitule)
+```
+
+`open_accounting` returns an `AccountingApplication`. Its factories (`customers`,
+`journals`, …) return typed Python objects whose attributes are Sage
+properties converted to Python types. Leaving the `with` block closes the
+company and releases every COM reference.
+
+## Project philosophy
+
+- **Mirror Sage, behave like Python.** Factories, objects, collections and
+  enumerations map one-to-one to the Objets Métiers model so Sage developers
+  recognise them, but collections are 0-based Python sequences, values are
+  Python types and failures are Python exceptions.
+- **Fail loudly instead of guessing.** Ambiguous or lossy conversions raise
+  `SageConversionError`; COM failures become typed exceptions with the HRESULT,
+  Sage's own message and an actionable hint.
+- **Explicit lifetimes.** Connections are context managers, objects cannot
+  outlive their connection or leave their thread, and garbage collection is
+  never relied upon to release COM.
+- **Honest status.** A feature is called verified only once it has been
+  observed working against a real Sage installation. Until then it is marked
+  as awaiting verification, here and in the project's own documentation.
+- **Safe by default.** Passwords never appear in `repr()`, logs or error
+  messages; logs record member names and argument *types*, never values.
+
+## Not affiliated with Sage
+
+PySage100 is an independent, community-maintained project published under the
+n1erp organisation. It is **not developed, endorsed or supported by Sage**.
+"Sage", "Sage 100" and related names are trademarks of The Sage Group plc or
+its licensors. It targets the French *Sage 100 / 100c / 100cloud* products, not
+the US *Sage 100 ERP*. The Sage Objets Métiers runtime is proprietary software
+obtained from Sage; this project neither includes nor redistributes it.
+
+## Where to go next
+
+<CardGrid>
+  <Card title="Architecture" href="/docs/architecture">How Python talks to Objets Métiers through COM.</Card>
+  <Card title="Installation" href="/docs/installation">Windows, 32-bit Python and the Sage runtime.</Card>
+  <Card title="First connection" href="/docs/first-connection">Open a test company and read data.</Card>
+  <Card title="API reference" href="/reference">Every public class, method and field.</Card>
+</CardGrid>

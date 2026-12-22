@@ -1,0 +1,80 @@
+---
+title: Data types and VARIANT conversion
+description: How Python values are converted to and from COM VARIANTs, and which conversions are refused.
+---
+
+COM passes values as `VARIANT`s. pywin32 does the marshalling; PySage100 adds a
+strict, documented policy on top so that ambiguous or lossy conversions fail
+loudly instead of silently producing wrong data. The policy lives in
+`sage100.com.conversion` (`to_com` and `from_com`).
+
+## Python → COM (arguments and property values)
+
+| Python value | Sent as | Rule |
+|---|---|---|
+| `bool` | `VT_BOOL` | checked before `int` |
+| `int`, `IntEnum` | `VT_I4` | must fit in a signed 32-bit integer |
+| `float` | `VT_R8` | NaN and infinities are rejected |
+| `decimal.Decimal` | `VT_CY` (currency) | at most 4 decimal places, within the CY range |
+| `str` | `VT_BSTR` | |
+| `datetime.datetime` | `VT_DATE` | must be naive: Sage dates are local wall-clock time |
+| `datetime.date` | `VT_DATE` | at midnight |
+| `sage100.NOTHING` | null `VT_DISPATCH` | VB `Nothing`, for optional object arguments |
+| wrapped Sage object or `ComDispatch` | `VT_DISPATCH` | passed by reference |
+| Sage enumeration member | `VT_I4` | value read from the installed type library |
+| `None` | **rejected** | ambiguous between `Nothing`, `Null` and `Empty` |
+
+Rejected values raise `SageConversionError`, which is also a `TypeError`. The
+message names the argument (for example `argument 1 of QueryFamille`) but never
+includes its value, which may be confidential.
+
+```python context="cpta" raises="SageConversionError"
+cpta.customers.read(None)  # argument 0 of ReadNumero is None, which is ambiguous for COM
+```
+
+Currency amounts with more than four decimal places are refused the same way.
+Round explicitly with `Decimal.quantize(Decimal("0.0001"))`, or pass a
+`float`.
+
+## COM → Python (results)
+
+| VARIANT | Python |
+|---|---|
+| `VT_EMPTY`, `VT_NULL` | `None` (pywin32 does not distinguish them) |
+| `VT_BOOL` | `bool` |
+| integer types | `int` |
+| `VT_R4`, `VT_R8` | `float` |
+| `VT_CY`, `VT_DECIMAL` | `decimal.Decimal` |
+| `VT_BSTR` | `str` |
+| `VT_DATE` | naive `datetime.datetime` (pywin32's UTC tag is removed without shifting) |
+| `VT_DISPATCH` | raw reference, wrapped by the caller |
+| arrays | `tuple` |
+| anything else | `SageConversionError` |
+
+Typed fields then convert these values to their declared type (see
+[business objects](/docs/business-objects#objects-and-fields)). For example a
+`FloatField` turns a `Decimal` into a `float`, and a `DateField` turns COM day
+zero into `None`.
+
+## `NOTHING`
+
+`sage100.NOTHING` is a singleton that marshals as a null object reference. It
+is falsy and its `repr()` is `NOTHING`. Use it where a Sage method expects an
+object argument that may be empty. `None` is refused precisely so that this
+choice is explicit.
+
+```python
+from sage100 import NOTHING
+
+print(repr(NOTHING), bool(NOTHING))  # NOTHING False
+```
+
+## Points pending verification on Sage
+
+These rules follow the Sage reference and pywin32's behaviour, which the
+contract tests check. How Sage itself behaves still needs confirming:
+
+- how Sage represents "no date" (COM day zero, `1899-12-30`, available as
+  `sage100.com.COM_ZERO_DATE`, is mapped to `None` by date fields);
+- which amounts Sage returns as `VT_CY` versus `VT_R8`;
+- that Sage enumerations accept `VT_I4` arguments.

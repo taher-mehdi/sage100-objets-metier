@@ -1,0 +1,63 @@
+---
+title: Limitations and roadmap
+description: Known limitations of the current version and the planned phases, as published by the project.
+---
+
+## Known limitations
+
+- **Nothing has been verified against a real Sage installation yet.** Every
+  Sage-facing feature is implemented from the Sage reference and unit-tested
+  against a simulated COM server.
+- **Windows only**, with **32-bit Python** for the standard in-process Sage DLL.
+- **Read-only.** Fields refuse assignment; persistence (`Write`,
+  `WriteDefault`, `Remove`) and processes are not wrapped.
+- **No asynchronous API**, by design: COM calls are blocking and bound to the
+  thread that created the connection.
+- **Partial coverage of the Sage object model.** Per-gamme stock, prices
+  (`TarifVente…`), statistics that need a `DocumentType`, free information
+  fields (`InfoLibre`), documents and accounting entries are not wrapped.
+- **Bad credentials are not distinguished** from other opening failures yet
+  (`SageAuthenticationError` is reserved).
+- **Not published on PyPI.** Install from source.
+- **Packaging file missing from the reviewed snapshot.** The source this site
+  was written from has no `pyproject.toml` (nor the `CONTRIBUTING.md`, CI
+  workflow and MkDocs configuration its README refers to), so an editable
+  install cannot work until it is added.
+
+## Roadmap
+
+The phases below reproduce the project's own roadmap.
+
+### Now (pre-alpha)
+
+- [x] Source audit and parity inventory of the Rust library `objets_metier_rs` that inspired the design
+- [x] COM foundation, discovery, conversions, errors, connection lifecycle
+- [ ] **Run the integration tests on a real Sage 100 test company** (blocking)
+- [ ] Record Sage's authentication error codes and raise `SageAuthenticationError`
+
+### 0.2: read model (implemented, pending Sage verification)
+
+- [x] Generic object model: fields, factories, collections
+- [x] Enumerations resolved from the installed type library
+- [x] Accounting: journals, general accounts, third parties, customers, suppliers, currencies, taxes
+- [x] Commercial: articles, families, depots
+- [ ] Run `tests/integration/test_read_model.py` on a Sage test company and record the results
+
+### Later
+
+- [ ] Writes and accounting entries (`IPMEncoder`)
+- [ ] Sales and purchase documents with lines
+- [ ] Benchmarks and a generated parity table
+- [ ] First PyPI release (after maintainer approval)
+
+## How to move the roadmap forward
+
+The most valuable contribution right now needs no code: **run the integration
+tests against a Sage test company and report the results.** That single step
+turns "awaiting verification" into "verified" for every feature it covers.
+See [compatibility](/compatibility) and [contributing](/docs/contributing).
+
+Other good first issues listed by the project:
+
+- add a documentation entry for a Sage error message you met, with its HRESULT;
+- improve `doctor` output, for example by showing the Sage runtime file version.

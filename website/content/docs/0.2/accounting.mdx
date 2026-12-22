@@ -1,0 +1,128 @@
+---
+title: Accounting (Comptabilité)
+description: Journals, general accounts, third parties, customers, suppliers, currencies and taxes, read-only.
+---
+
+<Callout type="note" title="Status">
+Read-only. Members come from the Sage Objets Métiers v12 reference and are
+unit-tested; verification on a real installation is pending (see
+[compatibility](/compatibility)).
+</Callout>
+
+Open an accounting company with `open_accounting`, or use `cial.accounting`
+from an open commercial company. The factories are properties of the
+application.
+
+## Factories
+
+| Property | Factory (Sage interface) | Objects | Lookups |
+|---|---|---|---|
+| `cpta.journals` | `JournalFactory` (`IBOJournalFactory3`) | `Journal` | `exists(code)`, `read(code)` |
+| `cpta.accounts` | `GeneralAccountFactory` (`IBOCompteGFactory3`) | `GeneralAccount` | `exists(number)`, `read(number)`, `list_order_classement()`, `list_order_type()`, `query_actif_order_classement()`, `query_actif_order_numero()`, `query_actif_order_type()`, `query_type_numero_order_numero(type, from, to)` |
+| `cpta.third_parties` | `ThirdPartyFactory` (`IBOTiersFactory3`) | `ThirdParty` | `exists`, `read`, `list_order_classement()`, `list_order_numero()`, `list_order_type()`, `query_actif_order_numero()`, `query_mouvemente_order_numero()`, `query_type_numero_order_numero(type, from, to)` |
+| `cpta.customers` | `CustomerFactory` (`IBOClientFactory3`) | `Customer` | `exists`, `read`, `list_order_classement()` |
+| `cpta.suppliers` | `SupplierFactory` (`IBOFournisseurFactory3`) | `Supplier` | `exists`, `read`, `list_order_classement()` |
+| `cpta.currencies` | `CurrencyFactory` (`IBPDeviseFactory2`) | `Currency` | `exists_code_iso`, `read_code_iso`, `exists_intitule`, `read_intitule` |
+| `cpta.taxes` | `TaxFactory` (`IBOTaxeFactory3`) | `Tax` | `exists(code)` (`ExistCode`), `read(code)` (`ReadNumero`) |
+
+Every factory also has `list()` and `list_forward()`.
+
+## Journals
+
+```python context="cpta"
+from datetime import date
+
+from sage100.modules.accounting import JournalType
+
+for journal in cpta.journals.list_forward():
+    if journal.jo_type is JournalType.VENTE and not journal.jo_sommeil:
+        account = journal.compteg
+        print(journal.jo_num, journal.jo_intitule, account.cg_num if account else "")
+
+# Next piece number for the period containing a date (NextEC_Piece)
+print(cpta.journals.read("VTE").next_ec_piece(date(2025, 3, 1)))
+```
+
+## General accounts
+
+```python context="cpta"
+from sage100.modules.accounting import CompteGType
+
+for account in cpta.accounts.query_type_numero_order_numero(CompteGType.DETAIL, "401", "419"):
+    print(account.cg_num, account.cg_intitule, account.cg_type)
+
+account = cpta.accounts.read("4110000")
+print(account.cg_lettrage, account.cg_sommeil, account.cg_datecreate)
+```
+
+## Third parties, customers and suppliers
+
+`ThirdParty` (`IBOTiers3`) holds what every third party shares;
+`TradingPartner` (`IBOTiersPart3`) adds credit and solvency data for
+customers and suppliers; `Customer` (`IBOClient3`) and `Supplier`
+(`IBOFournisseur3`) add their own members.
+
+```python context="cpta"
+carat = cpta.customers.read("CARAT")
+print(carat.ct_intitule, carat.ct_siret, carat.ct_encours)
+
+# Balances (methods)
+print("Balance:", carat.solde())
+print("Not yet due:", carat.solde_non_echus())
+print("Overdue 1/2/3 months:", carat.solde_echus1(), carat.solde_echus2(), carat.solde_echus3())
+print("Over the credit limit:", carat.depassement_encours())
+print("Last invoice:", carat.derniere_facture())  # datetime or None
+
+# Nested value objects
+if carat.adresse is not None:
+    print(carat.adresse.adresse, carat.adresse.code_postal, carat.adresse.ville)
+if carat.telecom is not None:
+    print(carat.telecom.telephone, carat.telecom.email)
+```
+
+Members the Sage reference marks as meaningful only with Gestion commerciale
+(for example `portefeuille()`, `portefeuille_commande()`, `total_reglement()`,
+`ct_delaitransport`) are flagged in the API reference.
+
+To list customers through the generic third-party factory, filter by type:
+
+```python context="cpta"
+from sage100.modules.accounting import TiersType
+
+for tiers in cpta.third_parties.query_type_numero_order_numero(TiersType.CLIENT, "", "ZZZZZZZZZZZZZZZZZ"):
+    print(tiers.ct_num, tiers.ct_intitule)
+```
+
+## Currencies
+
+```python context="cpta"
+usd = cpta.currencies.read_code_iso("USD")
+eur = cpta.currencies.read_code_iso("EUR")
+print(usd.d_intitule, usd.d_cours, usd.d_mode)
+print(usd.convert(eur, 100.0))  # Convert(target, amount)
+```
+
+## Taxes
+
+```python context="cpta"
+if cpta.taxes.exists("C20"):
+    tax = cpta.taxes.read("C20")
+    print(tax.ta_intitule, tax.ta_taux, tax.ta_ttaux, tax.ta_sens)
+```
+
+Note the Sage interface pairs `ExistCode` with `ReadNumero`; both take the tax
+code.
+
+## Enumerations
+
+`JournalType`, `JournalNumPieceType`, `JournalRapproType`, `CompteGType`,
+`CompteGReportType`, `TiersType`, `ClientEncoursCtrlType`, `DeviseMode`,
+`TaxeType`, `TaxeSensType`, `TaxeTauxType` and `TaxeProvenanceType`, all in
+`sage100.modules.accounting`. Members and their Sage constant names are in the
+[API reference](/reference/enumerations).
+
+## Not wrapped yet
+
+Accounting entries and the `IPMEncoder` process, analytical plans, banks,
+payment terms and the other accounting factories of the Sage reference are
+planned or available on request; see the [roadmap](/docs/limitations-roadmap).

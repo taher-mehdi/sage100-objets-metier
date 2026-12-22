@@ -1,0 +1,103 @@
+---
+title: Feature inventory
+description: Everything the library implements today, derived from its source code, with verification status.
+---
+
+This inventory is derived from the source code of `sage100` 0.2.0.dev0, not
+from plans. The [API reference](/reference) is generated from the same source.
+
+**Status legend**
+
+| Status | Meaning |
+|---|---|
+| <Status kind="tested" /> | Implemented and covered by unit tests (simulated COM) or contract tests (real pywin32) |
+| <Status kind="pending" /> | Implemented and unit-tested; waits for confirmation on a real Sage installation |
+| <Status kind="unverified" /> | Available by design without verification (low-level access) |
+| <Status kind="planned" /> | Not implemented |
+
+## Connections
+
+| Feature | API | Status |
+|---|---|---|
+| Open an accounting company from a `.mae` file | `open_accounting(path)` | <Status kind="pending" /> |
+| Open an accounting company on SQL Server | `open_accounting(server=, database=)` | <Status kind="pending" /> |
+| Open a commercial company with its accounting company | `open_commercial(gcm, accounting_path=)` | <Status kind="pending" /> |
+| Separate credentials for the linked accounting company | `accounting_credentials=` | <Status kind="pending" /> |
+| User and password, hidden from `repr()` and logs | `Credentials`, `Credentials.from_env()` | <Status kind="tested" /> |
+| Current user information (`IBILoggable`) | `app.loggable.user_name`, `.is_logged`, `.is_administrator` | <Status kind="pending" /> |
+| Deterministic close, context manager, idempotent `close()` | `with …`, `app.close()` | <Status kind="tested" /> |
+| Objects invalidated when their connection closes | `SageConnectionError` | <Status kind="tested" /> |
+| Explicit CLSID/ProgID (skip discovery) | `clsid=`, `accounting_clsid=`, `commercial_clsid=` | <Status kind="pending" /> |
+| `ResourceWarning` for connections never closed | | <Status kind="tested" /> |
+| Authentication-specific exception | `SageAuthenticationError` | <Status kind="planned" /> (class exists, not raised) |
+| Create a company, `DatabaseInfo` | | <Status kind="planned" /> |
+
+## Discovery and diagnostics
+
+| Feature | API | Status |
+|---|---|---|
+| Find Sage COM registrations (HKCU/HKLM, native/32/64-bit views, `CurVer`, `.1`) | `discover()` | <Status kind="tested" /> |
+| DLL architecture from the PE header, "loadable by this Python?" | `ComponentRegistration.loadable_by()` | <Status kind="tested" /> |
+| Explain why nothing usable is registered | `SageInstallation.require()` | <Status kind="tested" /> |
+| Exhaustive scan of versioned ProgIDs | `discover(exhaustive=True)` | <Status kind="tested" /> |
+| Diagnostics CLI, text or JSON | `python -m sage100 doctor [--json] [--exhaustive]` | <Status kind="tested" /> |
+| Offline registry for tests and diagnostics | `DictRegistry` | <Status kind="tested" /> |
+
+## COM layer
+
+| Feature | API | Status |
+|---|---|---|
+| STA enter/exit on one thread, nested safely; MTA threads rejected | `ComApartment` | <Status kind="tested" /> |
+| Thread-affinity and closed-connection checks before every call | `ComScope` | <Status kind="tested" /> |
+| Late-bound calls with DISPID cache per interface | `ComDispatch.get/call/set` | <Status kind="tested" /> |
+| Object assignment by reference (`PROPERTYPUTREF`) with fallback | `ComDispatch.set` | <Status kind="tested" /> |
+| Strict VARIANT conversion (`VT_DATE`, `VT_CY`, ranges, `NOTHING`) | `to_com`, `from_com` | <Status kind="tested" /> |
+| HRESULT → typed exception with Sage `scode`, argument position and hint | `translate` | <Status kind="tested" /> |
+| Enumerations resolved by name from the installed type library | `TypeLibEnum` | <Status kind="tested" /> |
+
+## Object model
+
+| Feature | API | Status |
+|---|---|---|
+| Typed field descriptors (str, bool, int, float, date, enum, reference) | `StrField` … `RefField` | <Status kind="tested" /> |
+| Persistent objects: `read()`, `refresh()`, `ismodified`, `ispersistant` | `PersistentObject` | <Status kind="pending" /> |
+| 0-based sequences over 1-based Sage collections, slices, negative indices | `SageCollection` | <Status kind="tested" /> |
+| `list()` and `list_forward()` on every factory | `Factory` | <Status kind="pending" /> |
+| Address and telecom value objects | `Address`, `Telecom` | <Status kind="pending" /> |
+| Low-level access to any member | `.raw` | <Status kind="unverified" /> |
+
+## Accounting (read-only)
+
+| Sage interface | Python | Lookups | Status |
+|---|---|---|---|
+| `IBOJournal3` / `IBOJournalFactory3` | `Journal`, `cpta.journals` | `exists`, `read`, `next_ec_piece(date)` | <Status kind="pending" /> |
+| `IBOCompteG3` / `IBOCompteGFactory3` | `GeneralAccount`, `cpta.accounts` | `exists`, `read`, 2 `list_order_*`, 3 `query_actif_order_*`, `query_type_numero_order_numero` | <Status kind="pending" /> |
+| `IBOTiers3` / `IBOTiersFactory3` | `ThirdParty`, `cpta.third_parties` | `exists`, `read`, 3 `list_order_*`, `query_actif_order_numero`, `query_mouvemente_order_numero`, `query_type_numero_order_numero` | <Status kind="pending" /> |
+| `IBOTiersPart3` | `TradingPartner` | balances, overdue amounts, last invoice/payment, credit limit | <Status kind="pending" /> |
+| `IBOClient3` / `IBOClientFactory3` | `Customer`, `cpta.customers` | `exists`, `read`, `list_order_classement`, `risque_reel()` | <Status kind="pending" /> |
+| `IBOFournisseur3` / `IBOFournisseurFactory3` | `Supplier`, `cpta.suppliers` | `exists`, `read`, `list_order_classement` | <Status kind="pending" /> |
+| `IBPDevise2` / `IBPDeviseFactory2` | `Currency`, `cpta.currencies` | by ISO code, by title, `convert()` | <Status kind="pending" /> |
+| `IBOTaxe3` / `IBOTaxeFactory3` | `Tax`, `cpta.taxes` | `exists`, `read` | <Status kind="pending" /> |
+| 12 enumerations | `JournalType`, `TiersType`, … | | <Status kind="pending" /> |
+
+## Commercial (read-only)
+
+| Sage interface | Python | Lookups | Status |
+|---|---|---|---|
+| `IBOArticle3` / `IBOArticleFactory3` | `Article`, `cial.articles` | by reference, by barcode, 3 `list_order_*`, 4 `query_*`, by family; 10 stock methods | <Status kind="pending" /> |
+| `IBOFamille3` / `IBOFamilleFactory2` | `Family`, `cial.families` | by type and code | <Status kind="pending" /> |
+| `IBODepot3` / `IBODepotFactory2` | `Depot`, `cial.depots` | by title, by internal number | <Status kind="pending" /> |
+| 6 enumerations | `ArticleType`, `FamilleType`, … | | <Status kind="pending" /> |
+
+## Not implemented
+
+| Area | Status |
+|---|---|
+| Writing fields, `Write`, `WriteDefault`, `Remove` | <Status kind="planned" /> |
+| Accounting entries and the `IPMEncoder` process | <Status kind="planned" /> |
+| Sales and purchase documents with lines | <Status kind="planned" /> |
+| Per-gamme and per-depot stock, prices (`TarifVente…`), `InfoLibre`, statistics needing `DocumentType` | <Status kind="planned" /> |
+| The remaining accounting and commercial factories of the Sage reference | on request, once someone can verify them |
+| Asynchronous API | not planned: COM calls are blocking and thread-bound |
+| Benchmarks | <Status kind="planned" /> |
+| PyPI release | <Status kind="planned" /> |

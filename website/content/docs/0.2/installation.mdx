@@ -1,0 +1,122 @@
+---
+title: Installation and configuration
+description: Install a 32-bit Python, the sage100 package and verify that Sage's COM classes are loadable.
+---
+
+<Callout type="warning" title="Not on PyPI yet">
+The package has not been published on PyPI. The distribution name declared by
+the project is `sage100-objets-metier` (subject to confirmation); the import
+name is `sage100`. Until a release exists, install from a clone of the
+repository.
+</Callout>
+
+## 1. Install a 32-bit Python
+
+Download the **Windows installer (32-bit)** from python.org. With the Python
+launcher, check what is installed and confirm the bitness:
+
+```bat
+py --list
+py -3.12-32 -c "import struct; print(struct.calcsize('P') * 8)"
+```
+
+The second command must print `32`. Any CPython 3.11 or newer works; 3.12 is
+used in the examples below.
+
+## 2. Install the package from source
+
+```bat
+git clone https://github.com/taher-mehdi/sage100-objets-metier
+cd sage100-objets-metier
+py -3.12-32 -m venv .venv
+.venv\Scripts\activate
+python -m pip install -e .
+```
+
+<Callout type="warning" title="Packaging metadata required">
+`pip install -e .` needs the project's packaging file (`pyproject.toml`), which
+maps the `src/` folder to the `sage100` import name. The source snapshot this
+documentation was written from does not contain it. If pip reports that
+neither `setup.py` nor `pyproject.toml` was found, the packaging file has not
+been published to the repository yet; follow the
+[roadmap](/docs/limitations-roadmap) or ask in the [community](/community).
+</Callout>
+
+pywin32 is required for COM access. If your environment does not install it
+automatically, add it to the same interpreter:
+
+```bat
+python -m pip install pywin32
+```
+
+## 3. Check the installation
+
+```bat
+python -m sage100 doctor
+```
+
+`doctor` opens no company. It reports the package and Python versions, the
+Python architecture, whether pywin32 is importable, and every Sage COM
+registration it finds, with the DLL path, its architecture, the threading
+model and whether *this* Python can load it. A healthy report lists both
+modules as loadable:
+
+```text
+[accounting] Objets100c.Cpta.Stream -> {…} (native view)
+    inproc server: C:\…\Objets100c.dll [x86]
+    threading model: Apartment  ->  OK
+```
+
+Useful options:
+
+| Command | Effect |
+|---|---|
+| `python -m sage100 doctor --json` | Machine-readable report, to attach to bug reports |
+| `python -m sage100 doctor --exhaustive` | Also scan versioned ProgIDs (slow) |
+
+The exit code is `1` when discovery fails or finds no registration at all,
+and `0` otherwise. Note that `0` does not mean "loadable": a 32-bit DLL found
+from a 64-bit Python still exits with `0`, so check the `loadable` value
+(`--json`) when gating scripts. If a module is `not loadable from this Python`,
+see [troubleshooting](/docs/troubleshooting).
+
+## 4. Configure credentials
+
+Credentials are optional: Sage databases without access rights accept
+`<Administrateur>` with an empty password. When a user is required, keep the
+password out of source code. `Credentials.from_env()` reads `SAGE100_USER`
+and `SAGE100_PASSWORD`:
+
+```bat
+set SAGE100_USER=<Administrateur>
+set SAGE100_PASSWORD=
+```
+
+```python
+from sage100 import Credentials
+
+credentials = Credentials.from_env()               # SAGE100_USER / SAGE100_PASSWORD
+staging = Credentials.from_env(prefix="STAGING_")  # STAGING_USER / STAGING_PASSWORD
+print(credentials)  # the password is never shown
+```
+
+Missing variables become `None`. You can also pass a mapping instead of the
+process environment with `Credentials.from_env(environ=...)`, for example the
+output of your secrets manager.
+
+## Configuration reference
+
+The package reads no configuration file. Everything is passed explicitly:
+
+| Setting | Where |
+|---|---|
+| Company file (`.mae`, `.gcm`) | first argument of `open_accounting` / `open_commercial` |
+| SQL Server company | `server=` and `database=` keyword arguments |
+| User and password | `credentials=Credentials(...)` |
+| Explicit COM class (skip discovery) | `clsid=` (accounting), `accounting_clsid=` / `commercial_clsid=` (commercial) |
+| Reuse a discovery result | `installation=discover()` |
+| Logging | standard `logging`, logger name `sage100` |
+
+The only environment variables the library reads are those you ask
+`Credentials.from_env()` to read. The test suite uses its own
+`SAGE100_TEST_*` variables, described in [contributing](/docs/contributing).

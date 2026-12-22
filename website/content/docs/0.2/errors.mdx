@@ -1,0 +1,131 @@
+---
+title: Exception handling
+description: The exception hierarchy, how COM failures are classified, and what each exception carries.
+---
+
+## Hierarchy
+
+Every exception raised on purpose by the package derives from `Sage100Error`,
+so one `except` clause catches the whole family while subclasses still let you
+discriminate.
+
+```text
+Sage100Error
+├── SageConfigurationError   invalid arguments or settings (also a ValueError)
+├── SageConversionError      a value cannot be converted to/from COM (also a TypeError)
+├── SageInstallationError    Sage COM components missing, unregistered or wrong bitness
+├── SageConnectionError      opening/closing a company, or using a closed one
+│   └── SageAuthenticationError   reserved, not raised yet
+└── SageComError             a COM call failed (carries the HRESULT)
+    ├── SageThreadingError   wrong thread or apartment
+    ├── SageObjectError      member or object not available on this Sage version
+    └── SageOperationError   Sage rejected the operation (business error message)
+```
+
+All of them are importable from `sage100`.
+
+## What an exception carries
+
+| Attribute | On | Meaning |
+|---|---|---|
+| `message` | all | Human-readable description, safe to log |
+| `operation` | all | What was attempted, e.g. `IBOClientFactory3.ReadNumero` or `open_accounting` |
+| `hint` | all | Actionable advice, when available |
+| `hresult` | `SageComError` | HRESULT as a signed 32-bit integer |
+| `sage_code` | `SageComError` | `scode` reported by Sage in `EXCEPINFO`, if any |
+| `source` | `SageComError` | `EXCEPINFO` source string, if any |
+| `argument_index` | `SageComError` | 0-based position, in Python call order, of the argument COM blamed |
+
+`str(exc)` combines them: the message, then `[operation=…, hresult=0x…,
+sage_code=0x…, argument=…]`, then a `Hint:` line. Messages never contain
+passwords or the values you passed, which may be confidential; only member
+names, argument positions and types.
+
+```python context="cpta"
+from sage100 import Sage100Error, SageOperationError
+
+try:
+    cpta.customers.read("DOES-NOT-EXIST")
+except SageOperationError as exc:
+    print(exc.message)                      # Sage's own text
+    print(exc.operation)                    # e.g. IBOClientFactory3.ReadNumero
+    if exc.hresult is not None:
+        print(hex(exc.hresult & 0xFFFFFFFF))
+except Sage100Error as exc:
+    print("Other sage100 error:", exc)
+```
+
+## How COM failures are classified
+
+| HRESULT | Exception |
+|---|---|
+| `DISP_E_EXCEPTION`, or any failure with a server description | `SageOperationError` |
+| `DISP_E_UNKNOWNNAME`, `DISP_E_MEMBERNOTFOUND`, `E_NOINTERFACE` | `SageObjectError` |
+| `DISP_E_TYPEMISMATCH`, `DISP_E_PARAMNOTFOUND`, `DISP_E_BADPARAMCOUNT`, `DISP_E_PARAMNOTOPTIONAL` | `SageComError` with `argument_index` |
+| `RPC_E_WRONG_THREAD`, `CO_E_NOTINITIALIZED`, `RPC_E_CHANGED_MODE` | `SageThreadingError` |
+| `REGDB_E_CLASSNOTREG`, `CLASS_E_CLASSNOTAVAILABLE`, `CO_E_CLASSSTRING` | `SageInstallationError` |
+| `E_ACCESSDENIED` | `SageComError` with a permissions hint |
+| anything else | `SageComError` |
+
+On top of that mapping:
+
+- a failure of `Open()` is re-raised as `SageConnectionError` with Sage's
+  message and a hint listing the usual causes;
+- using any object after its connection closed raises `SageConnectionError`;
+- using an object from another thread raises `SageThreadingError` before any
+  COM call is made;
+- invalid arguments to `open_*` (for example a server without a database)
+  raise `SageConfigurationError` before COM is touched;
+- an unexpected value type from Sage raises `SageConversionError` naming the
+  field.
+
+## Patterns
+
+**Catch by intent.** Configuration and installation errors are programming or
+deployment problems; operation errors are business outcomes you may want to
+show to a user.
+
+```python
+import sys
+
+from sage100 import (
+    SageConfigurationError,
+    SageConnectionError,
+    SageInstallationError,
+    SageOperationError,
+    open_accounting,
+)
+
+try:
+    with open_accounting(r"C:\Sage\Data\BIJOU.mae") as cpta:
+        customer = cpta.customers.read("CARAT")
+        print(customer.ct_intitule)
+except (SageConfigurationError, SageInstallationError) as exc:
+    sys.exit(f"Setup problem: {exc}")      # fix the environment or the call
+except SageConnectionError as exc:
+    sys.exit(f"Could not open the company: {exc}")
+except SageOperationError as exc:
+    print(f"Sage refused: {exc.message}")  # a business rule, show it to the user
+```
+
+**Check before reading** user-supplied keys with `exists()`, rather than using
+an exception for control flow.
+
+**Report bugs with context.** `str(exc)` plus `python -m sage100 doctor --json`
+gives maintainers what they need without exposing data.
+
+## Logging
+
+The package logs to `logging.getLogger("sage100")` and its children
+(`sage100.com`, `sage100.discovery`) and never configures handlers itself. To
+see opening, closing and every COM call:
+
+```python
+import logging
+
+logging.basicConfig(level=logging.DEBUG)
+logging.getLogger("sage100").setLevel(logging.DEBUG)
+```
+
+Debug records contain member names and argument **types** only. Passwords and
+values are never logged.

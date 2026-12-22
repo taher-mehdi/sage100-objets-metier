@@ -1,0 +1,70 @@
+---
+title: Low-level COM access
+description: Reach Sage members the typed API does not wrap yet, with the same thread checks and error mapping.
+---
+
+<Callout type="danger" title="Unverified by design">
+Calls made through `.raw` are thread-checked and error-mapped, but **their
+names and argument types are not verified by this package**. You are
+responsible for checking them against your licensed copy of the Sage Objets
+Métiers reference. Never experiment on production data.
+</Callout>
+
+## `.raw` on every wrapper
+
+Applications, factories, business objects and collections all expose `.raw`,
+the underlying `ComDispatch`:
+
+| Method | COM operation |
+|---|---|
+| `raw.get(name)` | read property `name`, or call an argument-less method |
+| `raw.call(name, *args)` | call a method or parameterised property |
+| `raw.set(name, value)` | assign a property (`PROPERTYPUTREF` for objects, retried as `PROPERTYPUT` if needed) |
+| `raw.enum_value(member)` | integer value of a Sage enumeration member in this object's type library |
+| `raw.to_enum(enum_cls, value)` | map an integer back to an enumeration member |
+| `raw.wrap(raw_reference, label)` | wrap a raw reference returned by this object, in the same connection |
+| `raw.release()` | drop this wrapper's COM reference now |
+
+Arguments follow the [conversion rules](/docs/data-types); results come back
+normalised but **not typed**: an object reference is returned raw, and you
+wrap it yourself.
+
+```python context="cpta"
+from datetime import datetime
+
+journal = cpta.journals.read("VTE")
+closing = journal.raw.call("TypePeriodCloture", datetime(2025, 1, 31))
+print(closing)
+```
+
+## Writing through `.raw`
+
+`raw.set()` and `raw.call()` can technically invoke any member, including
+Sage's write methods. **Writing is not supported by this version**: the
+persistence sequences (`Write`, `WriteDefault`, `Remove`, processes) have not
+been designed or verified, and the typed fields refuse assignment on purpose.
+If you experiment, do it on a disposable copy of a test company only.
+
+## Using the COM layer directly
+
+`sage100.com` is public for advanced use:
+
+| Name | Purpose |
+|---|---|
+| `ComApartment` | Context manager that keeps the current thread in an STA |
+| `ComScope` | Thread and lifetime owner of a group of COM references |
+| `create_object(clsid_or_progid, scope, *, label)` | `CoCreateInstance` wrapped in a `ComDispatch` |
+| `ComDispatch` | The checked, converting `IDispatch` wrapper |
+| `to_com`, `from_com`, `NOTHING`, `COM_ZERO_DATE` | Conversion policy |
+| `ComBackend`, `default_backend` | The backend protocol and the process-wide pywin32 backend |
+| `clear_dispid_cache` | Forget cached DISPIDs (mainly for tests) |
+
+See [COM threading](/docs/threading#3-working-with-the-low-level-layer) for an
+example, and the [COM reference](/reference/com) for every signature.
+
+## Help the typed API grow
+
+If you rely on a member through `.raw`, consider wrapping it properly: a typed
+field or method, a unit test with the fake backend and, ideally, an
+integration test. The [contributing guide](/docs/contributing#adding-a-sage-member)
+describes the steps.

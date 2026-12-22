@@ -1,0 +1,80 @@
+[
+  {
+    "slug": "connections",
+    "title": "Connections",
+    "description": "Opening and closing companies, application objects, credentials and company locations.",
+    "modules": ["sage100.client", "sage100.config"]
+  },
+  {
+    "slug": "accounting",
+    "title": "Accounting",
+    "description": "Journals, general accounts, third parties, customers, suppliers, currencies and taxes.",
+    "modules": [
+      "sage100.modules.accounting.journals",
+      "sage100.modules.accounting.accounts",
+      "sage100.modules.accounting.third_parties",
+      "sage100.modules.accounting.currencies",
+      "sage100.modules.accounting.taxes"
+    ]
+  },
+  {
+    "slug": "commercial",
+    "title": "Commercial",
+    "description": "Articles with stock figures, article families and depots.",
+    "modules": [
+      "sage100.modules.commercial.articles",
+      "sage100.modules.commercial.families",
+      "sage100.modules.commercial.depots"
+    ]
+  },
+  {
+    "slug": "enumerations",
+    "title": "Enumerations",
+    "description": "Sage enumerations, resolved by constant name from the installed type library.",
+    "modules": ["sage100.modules.accounting.enums", "sage100.modules.commercial.enums", "sage100.com.typelib"]
+  },
+  {
+    "slug": "object-model",
+    "title": "Object model",
+    "description": "Field descriptors, persistent objects, collections, factories and value objects.",
+    "modules": [
+      "sage100.objects.base",
+      "sage100.objects.fields",
+      "sage100.objects.collection",
+      "sage100.objects.factory",
+      "sage100.objects.values"
+    ]
+  },
+  {
+    "slug": "discovery",
+    "title": "Discovery",
+    "description": "Finding Sage COM registrations and checking whether this Python can load them.",
+    "modules": ["sage100.discovery.installation", "sage100.discovery.pe", "sage100.discovery.registry"]
+  },
+  {
+    "slug": "exceptions",
+    "title": "Exceptions",
+    "description": "The sage100 exception hierarchy.",
+    "modules": ["sage100.exceptions"]
+  },
+  {
+    "slug": "com",
+    "title": "Low-level COM",
+    "description": "Apartments, scopes, activation, dispatch, conversion, HRESULT mapping and the backend protocol.",
+    "modules": [
+      "sage100.com.runtime",
+      "sage100.com.lifecycle",
+      "sage100.com.activation",
+      "sage100.com.dispatch",
+      "sage100.com.conversion",
+      "sage100.com.hresult",
+      "sage100.com.backend"
+    ]
+  },
+  {
+    "slug": "cli",
+    "title": "Command line",
+    "description": "python -m sage100 doctor: diagnose the Sage COM installation.",
+    "modules": ["sage100.__main__"]
+  }
+]

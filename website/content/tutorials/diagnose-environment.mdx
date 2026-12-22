@@ -1,0 +1,94 @@
+---
+title: Diagnose a machine before the first connection
+description: Check Python's architecture, pywin32 and Sage's COM registrations, and fail early with a clear message.
+level: Beginner
+duration: 10 minutes
+order: 1
+---
+
+Most first-run failures are environmental: a 64-bit Python, a missing runtime,
+an unregistered DLL. This tutorial builds a small pre-flight script you can run
+on any machine before deploying an integration. It opens no company.
+
+## 1. Run the built-in doctor
+
+```bat
+python -m sage100 doctor
+```
+
+It prints the package version, the Python version and architecture, whether
+pywin32 is importable and every Sage registration with its loadability. Keep
+`--json` for scripts and bug reports.
+
+## 2. Do the same from Python
+
+`discover()` returns a `SageInstallation` and never raises because a component
+is missing. `require(module)` returns a usable registration or raises
+`SageInstallationError` with an explanation and a hint.
+
+```python norun
+from sage100 import SageInstallationError, SageModule, discover
+
+installation = discover()
+print(f"Python architecture: {installation.python_architecture.value}")
+
+for module in SageModule:
+    info = installation.component(module)
+    print(f"\n{module.class_name} ({module.base_prog_id})")
+    if not info.installed:
+        print("  not registered")
+        continue
+    for reg in info.registrations:
+        print(f"  {reg.clsid} [{reg.view.value} view] {reg.server_kind}: {reg.server_path}")
+        print(f"    architecture={reg.architecture.value}, threading={reg.threading_model}, "
+              f"loadable={reg.loadable_by(installation.python_architecture)}")
+    try:
+        usable = installation.require(module)
+        print(f"  -> will use {usable.prog_id}")
+    except SageInstallationError as exc:
+        print(f"  !! {exc}")
+```
+
+This is the same logic as the repository's `examples/discover_installation.py`.
+
+## 3. Turn it into a gate for deployment scripts
+
+```python norun
+import sys
+
+from sage100 import SageInstallationError, SageModule, discover
+
+
+def preflight(modules: tuple[SageModule, ...] = (SageModule.ACCOUNTING,)) -> None:
+    installation = discover()
+    for module in modules:
+        try:
+            installation.require(module)
+        except SageInstallationError as exc:
+            sys.exit(f"Pre-flight failed for {module.class_name}:\n{exc}")
+    print("Pre-flight OK")
+
+
+if __name__ == "__main__":
+    preflight((SageModule.ACCOUNTING, SageModule.COMMERCIAL))
+```
+
+## 4. After installing or re-registering Sage
+
+Discovery results are cached for the life of the process. Long-running
+processes must clear the cache after the registry changes:
+
+```python norun
+from sage100 import clear_discovery_cache, discover
+
+clear_discovery_cache()
+installation = discover()
+```
+
+## What you learned
+
+- `python -m sage100 doctor` and `discover()` diagnose without touching company data;
+- `require()` explains what is wrong and how to fix it;
+- `loadable_by()` captures the 32-bit vs 64-bit rule.
+
+Next: [export customers to CSV](/tutorials/export-customers-csv).

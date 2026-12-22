@@ -1,0 +1,47 @@
+name: Compatibility report
+description: Tell us how PySage100 behaves on your Sage 100 installation.
+title: "Compatibility: <Sage product and version>"
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the most valuable contribution right now. Use a **test company**, never production data, and remove company names and data from the outputs.
+  - type: input
+    id: sage
+    attributes:
+      label: Sage 100 product, version and edition
+      placeholder: "e.g. Sage 100 Gestion commerciale v12.00, file edition"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Windows version, Python version and architecture, pywin32 version
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: sage100 version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `python -m sage100 doctor --json`
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Output of `pytest tests/integration -m integration -rs`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything that behaved unexpectedly, including fields your Sage version rejects.

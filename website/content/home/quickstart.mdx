@@ -1,0 +1,17 @@
+---
+title: Quick start
+description: Homepage quick-start snippet. Verified by scripts/verify_examples.py like every other page.
+---
+
+```python title="quickstart.py"
+from sage100 import Credentials, open_accounting
+
+credentials = Credentials.from_env()  # SAGE100_USER / SAGE100_PASSWORD
+
+with open_accounting(r"C:\Sage\Data\BIJOU.mae", credentials=credentials) as cpta:
+    print("Connected to", cpta.name, "as", cpta.loggable.user_name)
+
+    if cpta.customers.exists("CARAT"):
+        carat = cpta.customers.read("CARAT")
+        print(carat.ct_num, carat.ct_intitule, carat.solde())
+```

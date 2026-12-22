@@ -1,0 +1,95 @@
+---
+title: Contributing
+description: Set up a development environment, run the three test layers, and add Sage members the right way.
+---
+
+Bug reports, compatibility reports from your Sage version, documentation and
+code are all welcome. Please read the repository's `CONTRIBUTING.md` and
+follow the [community guidelines](/community#guidelines).
+
+## Set up
+
+```bash
+git clone https://github.com/taher-mehdi/sage100-objets-metier
+cd sage100-objets-metier
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+python -m pip install -e . pytest pytest-cov ruff mypy pre-commit
+pre-commit install
+```
+
+Most of the code is pure Python and can be developed on Linux or macOS. COM
+work needs Windows with a **32-bit** Python.
+
+## Checks
+
+```bash
+ruff check . && ruff format --check .
+mypy                       # strict, checked against the win32 platform
+pytest                     # unit tests (fake COM backend) + Windows contract tests
+```
+
+## Test layers
+
+| Layer | Location | Needs | Runs |
+|---|---|---|---|
+| Unit | `tests/unit` | nothing (fake COM backend in `tests/fakes.py`) | everywhere |
+| Contract | `tests/contract` | Windows + pywin32 (uses `Scripting.Dictionary`) | Windows |
+| Integration | `tests/integration` | Windows, 32-bit Python, Sage, a **test company** | manually, or on a self-hosted runner |
+
+Integration tests are skipped unless `SAGE100_TEST_MAE` is set:
+
+```bat
+set SAGE100_TEST_MAE=C:\Sage\Test\BIJOU.mae
+set SAGE100_TEST_GCM=C:\Sage\Test\BIJOU.gcm
+set SAGE100_TEST_USER=<Administrateur>
+set SAGE100_TEST_PASSWORD=
+python -m pytest tests/integration -m integration -rs
+```
+
+Tests marked `writes` additionally need `SAGE100_TEST_ALLOW_WRITES=1`.
+**Never point these variables at a production company.**
+
+## Submitting a compatibility report
+
+1. Run `python -m sage100 doctor --json` on the machine with Sage.
+2. Run the integration tests against a test company, including
+   `tests/integration/test_read_model.py`, which lists every field your Sage
+   version rejects.
+3. Open a *Compatibility report* issue with both outputs, your Sage product,
+   version and edition (file or SQL), your Windows version and your Python
+   version and architecture. Remove company names and data first.
+
+## Adding a Sage member
+
+1. Find it in your licensed copy of the Sage Objets Métiers reference
+   (interface, argument types).
+2. Wrap it with its Sage name verbatim and a docstring naming the Sage member.
+   Properties use a field descriptor (`StrField("CT_Num", "…")`); methods call
+   `self._call_as(...)` so results follow the same conversion rules.
+3. Add a unit test with the fake backend and, if you can, an integration test.
+4. Update the project's feature parity document with its verification status.
+
+The Sage reference is proprietary: use your own licensed copy and never commit
+it, or any part of it, to the repository.
+
+## Contributing to this website
+
+The documentation site lives in the `website/` folder (Next.js, TypeScript,
+Carbon by Sage, MDX). Its content is plain MDX under `website/content/`, and
+the API reference is generated from the library's source, so most changes
+need no React knowledge. See `website/README.md` for local development, the
+example-verification script and deployment.
+
+## Reporting a security problem
+
+Do not open a public issue for a vulnerability, for example a way the library
+could leak credentials into logs. Use GitHub's private vulnerability reporting
+on the repository (**Security → Report a vulnerability**) once the maintainers
+have enabled it, or contact a maintainer privately. Never include real
+passwords, company files or customer data in any report.
+
+## Code of conduct
+
+Everyone taking part in the project's issues, discussions and pull requests
+is expected to follow the Code of Conduct (`CODE_OF_CONDUCT.md` in the
+repository).

@@ -1,0 +1,50 @@
+[
+  {
+    "title": "Open companies safely",
+    "text": "Open accounting (.mae) and commercial (.gcm) companies, by file or SQL Server, with context managers that always release COM references.",
+    "status": "pending",
+    "href": "/docs/first-connection"
+  },
+  {
+    "title": "Accounting read model",
+    "text": "Journals, general accounts, third parties, customers, suppliers, currencies and taxes as typed Python objects.",
+    "status": "pending",
+    "href": "/docs/accounting"
+  },
+  {
+    "title": "Commercial read model",
+    "text": "Articles with stock quantities and values per depot, article families and depots.",
+    "status": "pending",
+    "href": "/docs/commercial"
+  },
+  {
+    "title": "Typed, read-only fields",
+    "text": "Sage properties become annotated attributes (str, bool, int, float, date, enums, references). Assignments are refused.",
+    "status": "tested",
+    "href": "/docs/data-types"
+  },
+  {
+    "title": "Installation diagnostics",
+    "text": "python -m sage100 doctor finds Sage COM registrations, DLL architecture and threading model, and tells you whether this Python can load them.",
+    "status": "tested",
+    "href": "/docs/installation"
+  },
+  {
+    "title": "Errors you can act on",
+    "text": "COM failures become a small exception hierarchy carrying the operation, the HRESULT, Sage's message and a hint.",
+    "status": "tested",
+    "href": "/docs/errors"
+  },
+  {
+    "title": "Writes and accounting entries",
+    "text": "Creating and updating records and posting entries through Sage's processes. Not implemented yet.",
+    "status": "planned",
+    "href": "/docs/limitations-roadmap"
+  },
+  {
+    "title": "Sales and purchase documents",
+    "text": "Reading and creating documents with their lines. Not implemented yet.",
+    "status": "planned",
+    "href": "/docs/limitations-roadmap"
+  }
+]

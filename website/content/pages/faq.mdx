@@ -1,0 +1,122 @@
+---
+title: Frequently asked questions
+description: Answers about PySage100's scope, requirements, Sage versions, licensing and contribution.
+items:
+  - group: About the project
+    question: Is PySage100 an official Sage product?
+    answer: >-
+      No. PySage100 is an independent, community-maintained open-source project
+      published under the n1erp organisation. It is not developed, endorsed or
+      supported by Sage. "Sage" and "Sage 100" are trademarks of The Sage Group
+      plc or its licensors.
+  - group: About the project
+    question: What is the difference between PySage100 and sage100?
+    answer: >-
+      PySage100 is the name of the project and this website. `sage100` is the
+      name you import in Python. The distribution name declared for a future
+      PyPI release is `sage100-objets-metier` (subject to confirmation).
+  - group: About the project
+    question: Which Sage 100 is this for?
+    answer: >-
+      The French **Sage 100 / 100c / 100cloud** products (Comptabilité and
+      Gestion commerciale) and their Objets Métiers COM API. It is not for the
+      US **Sage 100 ERP** (formerly MAS 90/200), which is a different product.
+  - group: About the project
+    question: What does "awaiting verification" mean?
+    answer: >-
+      The feature is implemented from the Sage Objets Métiers reference and
+      covered by unit tests against a simulated COM server, but nobody has yet
+      confirmed it against a real Sage installation. As of version 0.2.0.dev0
+      this applies to every Sage-facing feature. Compatibility reports change
+      that.
+  - group: Requirements
+    question: Does PySage100 need the .NET Framework?
+    answer: >-
+      No. The library talks to Sage through COM automation (`IDispatch`) using
+      pywin32. It loads no .NET assembly and does not use pythonnet. Any
+      prerequisites of the Sage installation itself are Sage's.
+  - group: Requirements
+    question: Why do I need a 32-bit Python?
+    answer: >-
+      Sage documents `Objets100c.dll` as a 32-bit in-process COM library. A
+      64-bit process cannot load a 32-bit DLL, and Windows then reports "Class
+      not registered" even though Sage is installed. `python -m sage100 doctor`
+      detects this mismatch.
+  - group: Requirements
+    question: Does it work on Linux or macOS?
+    answer: >-
+      `import sage100` works everywhere because pywin32 is imported lazily, so
+      unit tests, documentation tooling and static analysis run on any OS.
+      Opening a Sage company requires Windows, where the COM API exists.
+  - group: Requirements
+    question: Which Python versions are supported?
+    answer: >-
+      CPython 3.11 or newer. The code uses `typing.Self` and `enum.StrEnum`.
+      The project documents 3.11 to 3.13; the test suite also passes on 3.14.
+  - group: Requirements
+    question: Do I need a Sage licence?
+    answer: >-
+      You need a properly licensed Sage installation and the Objets Métiers
+      runtime (or SDK) on the machine, obtained from Sage or your Sage partner.
+      PySage100 does not include or redistribute any Sage component.
+  - group: Using the library
+    question: Which Sage versions are supported?
+    answer: >-
+      Not established yet. The wrappers follow the Sage 100cloud Objets
+      métiers v12.00 reference. When a member is missing from your version,
+      calls raise `SageObjectError` naming it. Please submit a compatibility
+      report with your results.
+  - group: Using the library
+    question: Can I create, update or delete data?
+    answer: >-
+      Not in this version. The typed API is read-only: assigning a field raises
+      `AttributeError`, and persistence (`Write`, `Remove`) is not wrapped.
+      Writes and accounting entries are planned. The low-level `.raw` access
+      can technically call any member, but writing through it is unsupported
+      and unverified.
+  - group: Using the library
+    question: Is it on PyPI?
+    answer: >-
+      Not yet. Install from a clone of the repository with
+      `python -m pip install -e .`. A first PyPI release is on the roadmap.
+  - group: Using the library
+    question: Can I use it with threads, asyncio or a web framework?
+    answer: >-
+      Yes, within COM's rules: Sage objects live in a single-threaded
+      apartment, so each thread needs its own connection, opened and closed on
+      that thread, and results must be copied into plain Python data before
+      crossing threads. Calls are blocking; there is no async API. See the
+      background-worker tutorial. Such deployments have not been verified on
+      real installations yet.
+  - group: Using the library
+    question: Why does an enumeration attribute sometimes return an int?
+    answer: >-
+      Enumeration values are read by constant name from the type library
+      installed on your machine. When Sage returns a constant the Python
+      enumeration does not declare (for example one added in a newer Sage
+      version), the attribute returns the raw integer instead of failing.
+  - group: Using the library
+    question: How do I read a member the library does not wrap?
+    answer: >-
+      Every wrapper exposes `.raw`, a `ComDispatch` with `get`, `call` and
+      `set`. Calls are thread-checked and error-mapped but their names and
+      argument types are not verified. Check them against your licensed Sage
+      reference and consider contributing a typed wrapper.
+  - group: Contributing
+    question: How can I help without writing code?
+    answer: >-
+      Run the integration tests against a Sage test company and submit a
+      compatibility report. It is the single most valuable contribution right
+      now. Documenting a Sage error message you met, with its HRESULT, helps
+      too.
+  - group: Contributing
+    question: Can I share the Sage reference manual in an issue?
+    answer: >-
+      No. The Sage Objets Métiers reference is proprietary. Cite member names
+      and argument types, which are facts about the API, but never paste or
+      attach the manual, company files or credentials.
+---
+
+<FaqList />
+
+Didn't find your answer? Ask in the [community](/community).

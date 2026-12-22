@@ -1,0 +1,167 @@
+---
+title: Reading and manipulating ERP data
+description: Collections, range queries, enumerations, references and turning Sage data into plain Python structures.
+---
+
+## Collections
+
+Factory methods such as `list()`, `list_order_*()` and `query_*()` return a
+`SageCollection`: a read-only Python `Sequence` over Sage's `IBICollection`.
+
+```python context="cpta"
+accounts = cpta.accounts.query_actif_order_numero()
+print(len(accounts))          # Count
+first = accounts[0]           # Item(1): Python indexing is 0-based
+last = accounts[-1]           # negative indices work
+for account in accounts[:20]: # slices return a list
+    print(account.cg_num, account.cg_intitule)
+```
+
+Behaviour to know:
+
+- `len()` reads `Count` **every time**, because Sage collections may reflect
+  database changes;
+- iteration reads `Count` once, then calls `Item` for each element;
+- every element access is a COM call, so iterate once and keep what you need;
+- an index outside the collection raises `IndexError`, as for any sequence.
+
+Prefer `list_forward()` over `list()` for a single pass: Sage documents
+`ListForward` as faster.
+
+## Range and filtered queries
+
+Sage's `Query…` members filter on the server side. They are exposed where the
+interface defines them, with Sage's argument order:
+
+```python context="cpta"
+from sage100.modules.accounting import CompteGType, TiersType
+
+# Detail accounts between two numbers
+for account in cpta.accounts.query_type_numero_order_numero(CompteGType.DETAIL, "401", "419"):
+    print(account.cg_num, account.cg_intitule)
+
+# Customers between two account numbers
+customers = cpta.third_parties.query_type_numero_order_numero(TiersType.CLIENT, "A", "ZZZ")
+print(len(customers), "customers")
+
+# Third parties with movements
+for tiers in cpta.third_parties.query_mouvemente_order_numero():
+    print(tiers.ct_num)
+```
+
+Filtering that Sage does not offer happens in Python, after reading:
+
+```python context="cpta"
+active = [c for c in cpta.customers.list_forward() if not c.ct_sommeil]
+```
+
+## Enumerations
+
+Sage's reference warns that the **numeric values** of enumeration constants may
+change between versions; only the **names** are stable. PySage100 therefore
+never hard-codes numbers. Each enumeration member carries the Sage constant
+name, and its value is read from the type library installed on the machine the
+first time it is needed.
+
+```python
+from sage100.modules.accounting import TiersType
+
+print(TiersType.CLIENT.value)  # "TiersTypeClient", the Sage constant name
+```
+
+Use members as arguments, and compare the values you read with members:
+
+```python context="cpta"
+from sage100.modules.accounting import JournalType
+
+for journal in cpta.journals.list_forward():
+    if journal.jo_type is JournalType.VENTE and not journal.jo_sommeil:
+        print(journal.jo_num, journal.jo_intitule)
+```
+
+Two escape hatches keep newer Sage versions usable:
+
+- **plain integers** are accepted wherever an enumeration is expected, for
+  constants the package does not declare yet;
+- when Sage returns a constant the Python enumeration does not declare, the
+  attribute returns the raw `int` instead of failing.
+
+The available enumerations are listed in the
+[API reference](/reference/enumerations).
+
+## Following references
+
+Object properties return another wrapper, or `None` when Sage returns
+`Nothing`. Always test for `None` before going further:
+
+```python context="cpta"
+journal = cpta.journals.read("VTE")
+account = journal.compteg
+if account is not None:
+    print("Counterpart account:", account.cg_num)
+
+customer = cpta.customers.read("CARAT")
+main = customer.comptegprinc
+print(main.cg_num if main is not None else "no main account")
+```
+
+## Methods and parameterised properties
+
+Some Sage members take arguments or compute values. They are Python methods:
+
+```python context="cpta"
+from datetime import date
+
+customer = cpta.customers.read("CARAT")
+print(customer.solde())        # Solde()
+print(customer.ct_stat(1))     # CT_Stat(1): statistical field 1
+print(cpta.journals.read("VTE").next_ec_piece(date(2025, 3, 1)))  # NextEC_Piece(date)
+```
+
+## Turning Sage objects into plain data
+
+Sage objects cannot leave their connection or their thread. To hand data to
+the rest of your application (a web response, a dataframe, a queue), copy the
+fields you need into plain Python structures while the connection is open:
+
+```python
+from dataclasses import asdict, dataclass
+
+from sage100 import open_accounting
+
+
+@dataclass(frozen=True)
+class CustomerRow:
+    number: str
+    name: str
+    city: str
+    balance: float
+
+
+with open_accounting(r"C:\Sage\Data\BIJOU.mae") as cpta:
+    rows = []
+    for customer in cpta.customers.list_forward():
+        address = customer.adresse
+        rows.append(CustomerRow(
+            number=customer.ct_num,
+            name=customer.ct_intitule,
+            city=address.ville if address is not None else "",
+            balance=customer.solde(),
+        ))
+
+print([asdict(row) for row in rows][:3])  # safe: plain data, connection closed
+```
+
+The same pattern feeds `csv`, `json` or pandas. See the
+[export customers to CSV](/tutorials/export-customers-csv) tutorial.
+
+## What you cannot do yet
+
+- **Write**: fields are read-only and persistence methods are not wrapped.
+- **Per-gamme stock**, prices (`TarifVente…`), statistics that need a
+  `DocumentType`, and free information fields (`InfoLibre`) are not wrapped.
+- **Documents** (sales and purchase documents with lines) and accounting
+  entries are planned.
+
+The [roadmap](/docs/limitations-roadmap) tracks all of these. Until then,
+[low-level access](/docs/low-level-com) can reach other members, unverified.

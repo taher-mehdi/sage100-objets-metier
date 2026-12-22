@@ -1,0 +1,53 @@
+name: Bug report
+description: Something behaves differently from the documentation.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Remove passwords, server names, company names and customer data** from everything you paste.
+        PySage100 is a community project, not a Sage product: for Sage licensing or product questions, contact Sage or your Sage partner.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Minimal code
+      description: The smallest script that reproduces the problem.
+      render: python
+  - type: textarea
+    id: traceback
+    attributes:
+      label: Traceback or error message
+      render: text
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `python -m sage100 doctor --json`
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: sage
+    attributes:
+      label: Sage 100 product, version and edition
+      placeholder: "e.g. Sage 100 Comptabilité v12, SQL Server edition"
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Windows version, Python version and architecture
+      placeholder: "e.g. Windows 11, CPython 3.12.7 32-bit, pywin32 308"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: sage100 version
+      placeholder: "python -c \"import sage100; print(sage100.__version__)\""

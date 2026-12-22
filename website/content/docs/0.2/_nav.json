@@ -1,0 +1,22 @@
+[
+  {
+    "title": "Getting started",
+    "items": ["index", "architecture", "requirements", "installation", "first-connection"]
+  },
+  {
+    "title": "Core concepts",
+    "items": ["connection-lifecycle", "business-objects", "reading-data", "data-types", "threading"]
+  },
+  {
+    "title": "Business modules",
+    "items": ["accounting", "commercial", "low-level-com"]
+  },
+  {
+    "title": "Operations",
+    "items": ["errors", "troubleshooting", "performance"]
+  },
+  {
+    "title": "Project",
+    "items": ["feature-inventory", "limitations-roadmap", "contributing"]
+  }
+]

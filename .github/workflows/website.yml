@@ -1,0 +1,41 @@
+# Documentation website: verify examples against the library, then lint,
+# typecheck and build the static site. Assumes the site lives in ./website.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", "src/**", "examples/**", ".github/workflows/website.yml"]
+  pull_request:
+    paths: ["website/**", "src/**", "examples/**", ".github/workflows/website.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - name: Regenerate the API reference from the library source
+        run: python scripts/extract_api.py
+      - name: Fail if the committed API reference is stale
+        run: git diff --exit-code -- src/generated
+      - name: Run every documentation example against the library (simulated COM)
+        run: python scripts/verify_examples.py
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run check-links

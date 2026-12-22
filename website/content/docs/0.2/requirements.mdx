@@ -1,0 +1,69 @@
+---
+title: System requirements and compatibility
+description: Operating system, Python, pywin32 and Sage prerequisites, and what has actually been tested.
+---
+
+## Requirements
+
+| Component | Requirement | Why |
+|---|---|---|
+| Operating system | **Windows** | The Objets Métiers COM API only exists on Windows. Discovery and COM access raise `SageInstallationError` elsewhere. |
+| Python | **CPython 3.11 or newer** | The code uses `typing.Self` and `enum.StrEnum` (3.11+). |
+| Python architecture | **32-bit (x86)** for an in-process Sage DLL | Sage documents `Objets100c.dll` as a 32-bit library. A 64-bit process cannot load a 32-bit in-process COM server. |
+| pywin32 | Installed in the same interpreter | Provides `pythoncom`/`pywintypes`. Imported lazily, only when COM is used. |
+| Sage | Sage 100 (France) **Objets Métiers runtime or SDK**, registered on the machine | Provides the COM classes `BSCPTAApplication100c` and `BSCIALApplication100c`. |
+| .NET Framework | **Not required by this package** | Communication is pure COM; no .NET assembly is loaded. |
+
+<Callout type="note" title="The 64-bit exception">
+Discovery treats an **out-of-process** registration (`LocalServer32`) as
+loadable from any Python architecture, because COM marshals calls across
+processes. Standard Sage installations register an in-process DLL
+(`InprocServer32`), which needs 32-bit Python. Run `python -m sage100 doctor`
+to see which kind you have.
+</Callout>
+
+## Proprietary Sage components
+
+The Objets Métiers runtime (`Objets100c.dll` and its dependencies) is
+proprietary Sage software, licensed separately from this project.
+
+- PySage100 **does not include, download or redistribute** any Sage component.
+- The Sage reference states that the DLL installed by the developer kit must
+  not be redistributed and that client machines need the user runtime. Obtain
+  the right component for each machine from Sage or your Sage partner.
+- Never commit Sage company files (`.mae`, `.gcm`, …), the Sage reference
+  manual or credentials to a repository. The project's `.gitignore` excludes
+  company files and `.env` files for this reason.
+
+## Supported Sage versions
+
+**Not established yet.** The typed wrappers follow the *Sage 100cloud Objets
+métiers v12.00* reference and target the `…3` generation of interfaces
+(`IBOClient3`, `IBOArticle3`, …). No Sage version has been confirmed with
+this SDK so far.
+
+When a member does not exist in your Sage version, the call raises
+`SageObjectError` naming the member, rather than returning wrong data. The
+integration test `tests/integration/test_read_model.py` reads every declared
+field and lists the ones your installation rejects. Attaching its output to a
+[compatibility report](/compatibility) is how versions become supported.
+
+## What has been tested
+
+| Environment | Result | Source |
+|---|---|---|
+| Unit tests (simulated COM server), any OS | pass | project test suite |
+| Contract tests (real pywin32 + `Scripting.Dictionary`), Windows | pass | project test suite |
+| Windows 11, CPython 3.14.2 x64, pywin32 | 216 passed, 17 skipped (integration) | run while building this site |
+| A real Sage 100 company | **not yet tested** | see [compatibility](/compatibility) |
+
+The project's own documentation describes a CI matrix (Linux x64 with Python
+3.11 to 3.13, Windows x86 with 3.11 to 3.13, Windows x64 with 3.12). That
+workflow file is not part of the published sources yet, so no CI results are
+available.
+
+## Products this is not for
+
+- **Sage 100 ERP (US)**, formerly MAS 90/200, is a different product with a different API.
+- **Sage 50, Sage X3, Sage Intacct** and other Sage products are not supported.
+- Sage 100 web services or REST APIs are not used; this is a local COM integration.

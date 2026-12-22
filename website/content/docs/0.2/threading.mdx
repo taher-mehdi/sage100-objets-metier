@@ -1,0 +1,106 @@
+---
+title: COM threading
+description: Single-threaded apartments, one connection per thread, and how PySage100 enforces it.
+---
+
+Sage 100 Objets Métiers objects live in a **single-threaded apartment (STA)**.
+That has three practical consequences.
+
+## 1. One connection per thread
+
+An object may only be used on the thread that created it. PySage100 checks
+this before every call and raises `SageThreadingError` instead of letting COM
+hang or silently marshal the call to another apartment.
+
+```python
+import threading
+
+from sage100 import open_accounting
+
+
+def worker(path: str) -> None:
+    # Each thread opens, uses and closes its own connection.
+    with open_accounting(path) as cpta:
+        print(threading.current_thread().name, len(cpta.journals.list()))
+
+
+threads = [threading.Thread(target=worker, args=(r"C:\Sage\Data\BIJOU.mae",)) for _ in range(2)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+```
+
+Sharing a connection across threads is refused:
+
+```python raises="SageThreadingError"
+import threading
+
+from sage100 import open_accounting
+
+errors = []
+
+with open_accounting(r"C:\Sage\Data\BIJOU.mae") as cpta:
+    def use_from_other_thread() -> None:
+        try:
+            cpta.is_open
+        except Exception as exc:
+            errors.append(exc)
+
+    t = threading.Thread(target=use_from_other_thread)
+    t.start()
+    t.join()
+
+raise errors[0]  # SageThreadingError: ... belongs to thread 'MainThread'
+```
+
+Do not run Sage calls concurrently on a shared connection through a thread
+pool, and do not wrap them in `async` functions: COM calls are blocking and
+thread-bound. Whether Sage accepts several simultaneous connections to the
+same company depends on your licence and edition; verify before relying on it.
+
+## 2. Apartments are entered and left deterministically
+
+`open_accounting()` and `open_commercial()` enter an STA on the calling thread
+and `close()` leaves it on the same thread, after releasing every COM
+reference. Apartments are reference-counted per thread, so nested
+connections on one thread are fine.
+
+If a thread was already initialised as a multithreaded apartment (MTA), for
+example by another library, opening fails with `SageThreadingError`. With
+pywin32, set `sys.coinit_flags = 2` before importing `pythoncom` if something
+changed the default.
+
+## 3. Working with the low-level layer
+
+When you use `sage100.com` directly, manage the apartment yourself with
+`ComApartment`, and own the objects you create through a `ComScope`:
+
+```python
+from sage100.com import ComApartment, ComScope, create_object
+
+with ComApartment() as apartment:
+    scope = ComScope(apartment.backend, "tools")
+    app = create_object("Objets100c.Cpta.Stream.1", scope, label="BSCPTAApplication100c")
+    try:
+        print(app.type_name)
+    finally:
+        app.release()
+        scope.mark_closed()
+```
+
+`ComApartment.exit()` must run on the thread that entered it; it runs a
+garbage collection first so unreachable COM wrappers are released before COM
+is uninitialised.
+
+## Using PySage100 from a web service or worker
+
+These constraints shape any server integration:
+
+- give each worker thread its own connection, opened and closed on that thread;
+- copy results into plain Python data before handing them to other threads;
+- keep connections open for a batch of work rather than per request, since
+  opening a company is expensive, but never share one between threads.
+
+Such deployments have not been verified yet. Report what works for you in the
+[community](/community).

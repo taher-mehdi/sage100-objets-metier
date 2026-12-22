@@ -1,0 +1,117 @@
+---
+title: First connection
+description: Open an accounting or commercial company, check who is connected, and read a first record.
+---
+
+<Callout type="tip" title="Use a test company">
+Experiment on a copy of a company, never on production data. The *Bijou*
+sample company shipped with Sage is ideal; the examples on this site use its
+file names.
+</Callout>
+
+## Accounting company (`.mae`)
+
+```python
+from sage100 import Credentials, open_accounting
+
+credentials = Credentials.from_env()  # SAGE100_USER / SAGE100_PASSWORD
+
+with open_accounting(r"C:\Sage\Data\BIJOU.mae", credentials=credentials) as cpta:
+    print("Open:", cpta.is_open)
+    print("Company:", cpta.name)
+    print("User:", cpta.loggable.user_name)
+    print("Administrator:", cpta.loggable.is_administrator)
+# closed here: COM references released, apartment left
+```
+
+What happens, in Sage terms:
+
+1. a `BSCPTAApplication100c` object is created (its CLSID found by discovery);
+2. `Name` is set to the file path;
+3. when credentials are given, `UserName` and `UserPwd` are set on `IBILoggable`;
+4. `Open()` is called, then `IsOpen` is checked.
+
+Databases without access rights accept `<Administrateur>` with an empty
+password, so `credentials` can then be omitted.
+
+## SQL Server companies
+
+Sage documents `CompanyServer` and `CompanyDatabaseName` as an alternative to
+the file name. Pass `server` and `database` instead of a path:
+
+```python
+from sage100 import open_accounting
+
+with open_accounting(server=r"SRV\SAGE100", database="BIJOU") as cpta:
+    print(cpta.location.describe())  # SRV\SAGE100/BIJOU
+```
+
+Give either a path or both `server` and `database`. Anything else raises
+`SageConfigurationError` (a `ValueError`) before any COM call is made:
+
+```python raises="SageConfigurationError"
+from sage100 import open_accounting
+
+open_accounting(server=r"SRV\SAGE100")  # database is missing
+```
+
+## Commercial company (`.gcm`) with its accounting company
+
+```python
+from sage100 import Credentials, open_commercial
+
+with open_commercial(
+    r"C:\Sage\Data\BIJOU.gcm",
+    accounting_path=r"C:\Sage\Data\BIJOU.mae",
+    credentials=Credentials.from_env(),
+) as cial:
+    print(cial.is_open, cial.accounting.is_open)
+```
+
+Following the Sage reference, the accounting object is configured but not
+opened; it is assigned to `CptaApplication`, and opening the commercial
+company opens both. The linked accounting company is available as
+`cial.accounting` with all its factories.
+
+## Read a first record
+
+```python
+from sage100 import open_accounting
+
+with open_accounting(r"C:\Sage\Data\BIJOU.mae") as cpta:
+    if cpta.customers.exists("CARAT"):
+        carat = cpta.customers.read("CARAT")
+        print(carat.ct_num, carat.ct_intitule)
+        print("Balance:", carat.solde())
+        if carat.adresse is not None:
+            print("City:", carat.adresse.ville)
+```
+
+`exists()` maps to Sage's `ExistNumero` and `read()` to `ReadNumero`. Reading a
+key that does not exist raises the error Sage reports (a `SageOperationError`),
+so check with `exists()` first when the key comes from user input.
+
+## When opening fails
+
+```python
+from sage100 import Sage100Error, open_accounting
+
+try:
+    with open_accounting(r"C:\Sage\Data\BIJOU.mae") as cpta:
+        print(cpta.name)
+except Sage100Error as exc:
+    print(exc)          # message, [operation=…, hresult=…] and a Hint: line
+    print(exc.hint)     # actionable advice, when available
+```
+
+Common causes: a 64-bit Python (`SageInstallationError`), a wrong path or
+extension, a company locked by an exclusive operation, a wrong user or
+password, or a database version that does not match the runtime
+(`SageConnectionError`, carrying Sage's own message). See
+[exception handling](/docs/errors) and [troubleshooting](/docs/troubleshooting).
+
+## Next steps
+
+- [Connection lifecycle](/docs/connection-lifecycle): closing, threads, resource warnings.
+- [Working with business objects](/docs/business-objects): factories, objects, collections.
+- [Accounting](/docs/accounting) and [commercial](/docs/commercial) modules.

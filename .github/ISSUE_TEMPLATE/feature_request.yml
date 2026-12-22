@@ -1,0 +1,29 @@
+name: Feature request
+description: Ask for a Sage object, method or capability that is not wrapped yet.
+labels: ["enhancement", "triage"]
+body:
+  - type: textarea
+    id: usecase
+    attributes:
+      label: Use case
+      description: What are you trying to build, and what is missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: sage
+    attributes:
+      label: Sage Objets Métiers members involved
+      description: Interface and member names from your licensed Sage reference (names only; do not paste the reference itself).
+      placeholder: "e.g. IBODocumentVente3, FactoryDocumentVente"
+  - type: textarea
+    id: api
+    attributes:
+      label: Proposed Python API (optional)
+      render: python
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I can test this against a Sage test company.
+        - label: I would like to implement it.

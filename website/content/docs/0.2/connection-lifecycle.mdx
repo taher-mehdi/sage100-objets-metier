@@ -1,0 +1,132 @@
+---
+title: Authentication and connection lifecycle
+description: Credentials, opening, closing, linked companies and what happens to objects after a connection closes.
+---
+
+## Credentials
+
+`Credentials(username, password)` is a frozen dataclass. The password is never
+shown by `repr()`, `str()`, log records or error messages produced by the
+package.
+
+```python
+from sage100 import Credentials
+
+creds = Credentials("<Administrateur>", "secret")
+print(creds)  # Credentials(username='<Administrateur>', password=<hidden>)
+
+from_env = Credentials.from_env()  # SAGE100_USER / SAGE100_PASSWORD, None when unset
+```
+
+When credentials are supplied, the package sets `UserName` and `UserPwd` on the
+application's `IBILoggable` interface before calling `Open()`. Passing no
+credentials (or a `Credentials` with both fields `None`) leaves Sage's
+defaults untouched.
+
+<Callout type="note" title="Authentication errors">
+`SageAuthenticationError` exists in the hierarchy but is **not raised yet**:
+the codes Sage uses for bad credentials are not documented and will be mapped
+once recorded from real runs. Today a rejected login surfaces as a
+`SageConnectionError` with Sage's own message. Catch `SageConnectionError` to
+handle both, now and later.
+</Callout>
+
+## Who is connected
+
+Every open application exposes a read-only view of `IBILoggable`:
+
+```python context="cpta"
+user = cpta.loggable
+print(user.user_name)         # UserName
+print(user.is_logged)         # IsLogged
+print(user.is_administrator)  # IsAdministrator
+```
+
+## Closing
+
+Use applications as context managers. If you cannot, call `close()` in a
+`finally` block:
+
+```python
+from sage100 import open_accounting
+
+cpta = open_accounting(r"C:\Sage\Data\BIJOU.mae")
+try:
+    print(cpta.is_open)
+finally:
+    cpta.close()
+
+print(cpta.closed)  # True
+cpta.close()        # idempotent: closing twice is a no-op
+```
+
+`close()`:
+
+1. calls Sage's `Close()` if the database is still open;
+2. releases the factories and every COM reference the application owns;
+3. marks the connection's scope closed, invalidating every object obtained from it;
+4. leaves the COM apartment on the calling thread.
+
+It must run on the thread that opened the application. If Sage reports an
+error while closing, `SageConnectionError` is raised, but resources are
+released anyway.
+
+## Objects do not outlive their connection
+
+Everything obtained from a connection (factories, records, collections,
+addresses) is bound to it. After closing, any access raises
+`SageConnectionError` instead of touching freed COM state:
+
+```python raises="SageConnectionError"
+from sage100 import open_accounting
+
+with open_accounting(r"C:\Sage\Data\BIJOU.mae") as cpta:
+    carat = cpta.customers.read("CARAT")
+
+print(carat.ct_intitule)  # the connection is closed
+```
+
+Read what you need *inside* the `with` block and keep plain Python values
+(strings, numbers, dates), not Sage objects.
+
+## Linked accounting company
+
+`open_commercial` opens the accounting company through the commercial one, so
+the commercial application owns both:
+
+- `cial.accounting` is an `AccountingApplication` you can read from;
+- closing `cial` closes both companies;
+- `cial.accounting.close()` while `cial` is open raises `SageConnectionError`
+  with the hint to close the commercial application instead.
+
+```python raises="SageConnectionError"
+from sage100 import open_commercial
+
+with open_commercial(r"C:\Sage\Data\BIJOU.gcm", accounting_path=r"C:\Sage\Data\BIJOU.mae") as cial:
+    cial.accounting.close()  # refused: close the commercial application
+```
+
+`accounting_credentials` defaults to `credentials`. Pass it when the two
+databases use different users.
+
+## Forgotten connections
+
+Finalisers never call COM, because they can run on another thread or during
+interpreter shutdown. An application that is garbage-collected without being
+closed emits a `ResourceWarning` naming the company instead. Run with
+`python -X dev` or `-W default::ResourceWarning` during development to see
+them.
+
+## Application properties
+
+| Property | Sage member | Description |
+|---|---|---|
+| `name` | `Name` | Company file path |
+| `is_open` | `IsOpen` | Whether Sage reports the database as open |
+| `loggable` | `Loggable` | `Loggable` view: `user_name`, `is_logged`, `is_administrator` |
+| `location` | | The `CompanyLocation` it was opened with (`path`, or `server` + `database`) |
+| `closed` | | Whether `close()` has run (or the owning connection was closed) |
+| `scope` | | The `ComScope` (thread and lifetime owner) of its objects |
+| `raw` | | The underlying `ComDispatch`, for unwrapped members |
+
+The full signatures are in the [API reference](/reference/connections).

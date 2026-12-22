@@ -1,0 +1,65 @@
+---
+title: Compatibility
+description: Which platforms, Python versions and Sage installations PySage100 has been tested with, and how to report yours.
+---
+
+Only combinations backed by a test run are listed as working. Everything else
+is unknown, not unsupported. Please add yours with a
+[compatibility report](#report-your-installation).
+
+## Platform and Python
+
+| Platform | Python | Unit tests | pywin32 contract tests | Source |
+|---|---|---|---|---|
+| Windows 11 x64 | CPython 3.14.2 (64-bit) | pass | pass | run while building this site (216 passed, 17 integration tests skipped) |
+| Linux x64 | 3.11, 3.12, 3.13 | described in project docs | n/a (skipped) | CI workflow not published yet |
+| Windows x86 | 3.11, 3.12, 3.13 | described in project docs | described in project docs | CI workflow not published yet |
+| Windows x64 | 3.12 | described in project docs | described in project docs | CI workflow not published yet |
+
+The minimum is CPython 3.11, which the code requires (`typing.Self`,
+`enum.StrEnum`). A 64-bit Python can run the unit and contract tests, but it
+cannot load Sage's standard 32-bit in-process DLL; use 32-bit Python with Sage.
+
+## Sage installations
+
+| Sage product and version | Database | Windows | Python | Integration tests | Reported by |
+|---|---|---|---|---|---|
+| *No report yet* | | | | | |
+
+The typed wrappers follow the *Sage 100cloud Objets métiers v12.00* reference.
+Until reports arrive, no Sage version can be called supported.
+
+## What a report proves
+
+`tests/integration/test_read_model.py` reads every field declared by the typed
+wrappers on the test company and fails with the exact list of fields the
+installed Sage version rejects. `tests/integration/test_connection.py` checks
+opening, closing, reopening, invalid paths, wrong passwords, cross-thread use
+and commercial opening. Together they move features from
+<Status kind="pending" /> to verified.
+
+## Report your installation
+
+1. Use a **test company** (the Bijou sample is ideal), never production data.
+2. Run `python -m sage100 doctor --json`.
+3. Run the integration tests:
+
+   ```bat
+   set SAGE100_TEST_MAE=C:\Sage\Test\BIJOU.mae
+   set SAGE100_TEST_GCM=C:\Sage\Test\BIJOU.gcm
+   python -m pytest tests/integration -m integration -rs
+   ```
+
+4. Open a *Compatibility report* issue with both outputs, your Sage product,
+   version and edition (file or SQL Server), your Windows version and your
+   Python version and architecture. Remove company names and any data first.
+
+<CompatibilityReportButton />
+
+## Known constraints
+
+- Sage documents Objets Métiers as a 32-bit library: a 64-bit Python cannot
+  load it in-process.
+- Windows is the only platform with the COM API.
+- The French Sage 100 / 100c / 100cloud products are targeted, not the US
+  Sage 100 ERP.

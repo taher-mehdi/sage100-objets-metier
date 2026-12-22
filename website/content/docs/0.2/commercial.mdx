@@ -1,0 +1,119 @@
+---
+title: Commercial (Gestion commerciale)
+description: Articles with stock figures, article families and depots, read-only.
+---
+
+<Callout type="note" title="Status">
+Read-only. Members come from the Sage Objets Métiers v12 reference and are
+unit-tested; verification on a real installation is pending.
+</Callout>
+
+Open a commercial company together with its accounting company:
+
+```python
+from sage100 import Credentials, open_commercial
+
+with open_commercial(
+    r"C:\Sage\Data\BIJOU.gcm",
+    accounting_path=r"C:\Sage\Data\BIJOU.mae",
+    credentials=Credentials.from_env(),
+) as cial:
+    print(len(cial.articles.list()), "articles")
+    print(len(cial.accounting.customers.list()), "customers")  # accounting factories too
+```
+
+## Factories
+
+| Property | Factory (Sage interface) | Objects | Lookups |
+|---|---|---|---|
+| `cial.articles` | `ArticleFactory` (`IBOArticleFactory3`) | `Article` | `exists(reference)`, `read(reference)`, `exists_code_barre(barcode)`, `read_code_barre(barcode)`, `list_order_reference()`, `list_order_designation()`, `list_order_famille()`, `query_actif_order_reference()`, `query_mouvemente_order_reference()`, `query_publie_order_reference()`, `query_reference_order_reference(from, to)`, `query_famille(family)` |
+| `cial.families` | `FamilyFactory` (`IBOFamilleFactory2`) | `Family` | `exists(type, code)`, `read(type, code)` |
+| `cial.depots` | `DepotFactory` (`IBODepotFactory2`) | `Depot` | `exists(title)`, `read(title)`, `exists_compteur(number)`, `read_compteur(number)` |
+
+Every factory also has `list()` and `list_forward()`.
+
+## Articles
+
+```python context="cial"
+article = cial.articles.read("BAAR01")
+print(article.ar_ref, article.ar_design, article.ar_type)
+print(article.ar_prixachat, article.ar_prixven, article.ar_suivistock)
+
+family = article.famille
+print(family.fa_codefamille if family is not None else "no family")
+
+# By barcode
+if cial.articles.exists_code_barre("3760123450012"):
+    print(cial.articles.read_code_barre("3760123450012").ar_ref)
+
+# A reference range
+for item in cial.articles.query_reference_order_reference("BA", "BZ"):
+    print(item.ar_ref)
+```
+
+## Stock
+
+`Article` exposes the whole-article stock methods documented by Sage:
+
+| Method | Sage member |
+|---|---|
+| `stock_reel()` | `StockReel()`, physical stock |
+| `stock_reserve()` | `StockReserve()`, reserved |
+| `stock_commande()` | `StockCommande()`, on order |
+| `stock_dispo()` | `StockDispo()`, available |
+| `stock_prepare()` | `StockPrepare()`, prepared |
+| `stock_a_terme()` | `StockATerme()`, forward stock |
+| `stock_commande_contremarque()` | `StockCommandeContremarque()` |
+| `stock_reserve_contremarque()` | `StockReserveContremarque()` |
+| `stock_qte(on)` | `StockQte(date)`, quantity on a date |
+| `stock_valeur(on)` | `StockValeur(date)`, value on a date |
+
+```python context="cial"
+from datetime import date
+
+article = cial.articles.read("BAAR01")
+print(article.stock_reel(), article.stock_dispo())
+year_end = date(2025, 12, 31)
+print(article.stock_qte(year_end), article.stock_valeur(year_end))
+```
+
+Per-gamme variants (`…MonoGamme`, `…DoubleGamme`) and per-depot stock are not
+wrapped yet.
+
+## Families
+
+Families are identified by **type and code** (`ExistCode(FamilleType, code)`),
+so the type comes first:
+
+```python context="cial"
+from sage100.modules.commercial import FamilleType
+
+family = cial.families.read(FamilleType.DETAIL, "BIJOUX")
+print(family.fa_intitule, family.fa_suivistock)
+for article in cial.articles.query_famille(family):
+    print(article.ar_ref, article.ar_design, article.stock_reel())
+```
+
+## Depots
+
+```python context="cial"
+for depot in cial.depots.list():
+    print(depot.compteur, depot.de_code, depot.de_intitule)
+
+main = cial.depots.read_compteur(1)  # by internal number (DE_No)
+if main.adresse is not None:
+    print(main.adresse.ville)
+```
+
+## Enumerations
+
+`ArticleType`, `FamilleType`, `FamilleNatureType`, `SuiviStockType`,
+`NomenclatureType` and `UnitePoidsType`, all in
+`sage100.modules.commercial`. See the
+[API reference](/reference/enumerations).
+
+## Not wrapped yet
+
+Sales and purchase documents with their lines, prices (`TarifVente…`), per-gamme
+stock, statistics that need a `DocumentType` and free information fields
+(`InfoLibre`) are planned; see the [roadmap](/docs/limitations-roadmap).

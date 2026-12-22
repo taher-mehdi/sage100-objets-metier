@@ -1,0 +1,107 @@
+---
+title: Sage work in a background thread
+description: Run Sage reads on a dedicated worker thread and hand plain results back to the rest of your application.
+level: Advanced
+duration: 25 minutes
+order: 5
+---
+
+GUI applications, schedulers and web services often must not block their main
+thread. Sage objects, however, live in a single-threaded COM apartment and
+cannot cross threads. The robust pattern is a **dedicated worker thread that
+owns the connection**, receives requests through a queue and returns plain
+Python data.
+
+## The worker
+
+```python
+import queue
+import threading
+from concurrent.futures import Future
+from dataclasses import dataclass
+
+from sage100 import open_accounting
+
+
+@dataclass(frozen=True)
+class CustomerInfo:
+    number: str
+    name: str
+    balance: float
+
+
+class SageWorker:
+    """Owns one accounting connection on its own thread."""
+
+    def __init__(self, path: str) -> None:
+        self._path = path
+        self._jobs: queue.Queue = queue.Queue()
+        self._ready = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="sage-worker", daemon=True)
+        self._thread.start()
+        self._ready.wait()
+
+    def _run(self) -> None:
+        # The connection is opened, used and closed on this thread only.
+        with open_accounting(self._path) as cpta:
+            self._ready.set()
+            while True:
+                job = self._jobs.get()
+                if job is None:
+                    break
+                func, future = job
+                try:
+                    future.set_result(func(cpta))
+                except Exception as exc:
+                    future.set_exception(exc)
+
+    def submit(self, func) -> Future:
+        future: Future = Future()
+        self._jobs.put((func, future))
+        return future
+
+    def close(self) -> None:
+        self._jobs.put(None)
+        self._thread.join()
+
+
+def customer_info(number: str):
+    def job(cpta) -> CustomerInfo:
+        c = cpta.customers.read(number)
+        return CustomerInfo(c.ct_num, c.ct_intitule, c.solde())  # plain data only
+    return job
+
+
+worker = SageWorker(r"C:\Sage\Data\BIJOU.mae")
+try:
+    info = worker.submit(customer_info("CARAT")).result(timeout=30)
+    print(info)
+finally:
+    worker.close()
+```
+
+## Why it works
+
+- The connection is created **and** closed inside `_run`, so the COM
+  apartment is entered and left on the same thread, as
+  [COM threading](/docs/threading) requires.
+- Jobs receive the connection but return **plain values** (`CustomerInfo`),
+  never Sage objects, so nothing bound to the worker's apartment escapes.
+- Exceptions raised in the worker (for example a `SageOperationError`) are
+  re-raised in the caller by `Future.result()`.
+
+## What not to do
+
+- Do not create the connection on one thread and call it from a thread pool:
+  every call would raise `SageThreadingError`.
+- Do not return Sage objects from jobs, or keep them after `close()`.
+- Do not wrap Sage calls in `asyncio` coroutines directly. If you use asyncio,
+  call `loop.run_in_executor` with a single-thread executor that owns the
+  connection, or await the worker's `Future` with `asyncio.wrap_future`.
+
+<Callout type="warning" title="Not verified at scale">
+This pattern follows COM's rules and the library's thread checks, but
+long-running workers and concurrent connections have not been tested against a
+real Sage installation yet. Whether Sage allows several simultaneous
+connections depends on your licence and edition.
+</Callout>

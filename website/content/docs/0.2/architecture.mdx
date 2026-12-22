@@ -1,0 +1,90 @@
+---
+title: Architecture
+description: How Python communicates with Sage 100 Objets Métiers through COM, layer by layer.
+---
+
+Sage 100 Objets Métiers is a **COM (ActiveX) library**: `Objets100c.dll`,
+registered in the Windows registry under ProgIDs such as
+`Objets100c.Cpta.Stream`. PySage100 talks to it through COM automation
+(`IDispatch`) using [pywin32](https://github.com/mhammond/pywin32).
+
+<Callout type="note" title="COM, not .NET">
+The library does **not** load .NET Framework assemblies and does not use
+pythonnet. Every call goes through COM late binding (`GetIDsOfNames` +
+`Invoke`) on the objects Sage registers. Whatever runtime prerequisites
+the Sage installation itself has are Sage's concern, not this package's.
+</Callout>
+
+<ArchitectureDiagram />
+
+## Layers
+
+The package is split so that Sage business knowledge never touches COM plumbing,
+and the only module that imports pywin32 is a thin, replaceable backend.
+
+| Layer | Package | Responsibility |
+|---|---|---|
+| Public API | `sage100` | `open_accounting`, `open_commercial`, `Credentials`, `discover`, exceptions |
+| Applications | `sage100.client` | Opening sequences, connection lifetime, factory properties |
+| Business modules | `sage100.modules.accounting`, `sage100.modules.commercial` | Typed wrappers for Sage interfaces (`IBOClient3`, `IBOArticle3`, …) and their enumerations |
+| Object model | `sage100.objects` | Generic fields, persistent objects, factories, collections |
+| COM layer | `sage100.com` | Apartments, thread checks, `IDispatch` calls, VARIANT conversion, HRESULT mapping |
+| Discovery | `sage100.discovery` | Registry scan, DLL architecture, "can this Python load it?" |
+| Backend | `sage100.com.backend` | The only pywin32 import, loaded lazily |
+
+Because pywin32 is imported lazily, `import sage100` works on Linux and macOS.
+That is how the unit tests, the documentation tooling and static analysis run
+without Windows. Opening a company still requires Windows and Sage.
+
+## What happens when you open a company
+
+`open_accounting(path, credentials=...)` performs the opening sequence the Sage
+reference documents for `BSCPTAApplication100c`:
+
+1. **Enter a single-threaded apartment** on the calling thread
+   (`CoInitializeEx(COINIT_APARTMENTTHREADED)`), managed by `ComApartment`.
+2. **Find the COM class**: `discover()` reads the registry for the documented
+   ProgID `Objets100c.Cpta.Stream`, follows `CurVer` and the `.1` convention,
+   and checks that the registered DLL matches this Python's architecture. You
+   can skip this with `clsid=`.
+3. **Create the object** with `CoCreateInstance`, wrapped in a `ComDispatch`
+   bound to a `ComScope` that remembers the owning thread.
+4. **Configure it**: set `Name` (or `CompanyServer` and `CompanyDatabaseName`),
+   then `UserName` and `UserPwd` on its `IBILoggable` interface when
+   credentials are supplied.
+5. **Call `Open()`** and confirm that `IsOpen` is true.
+
+For a commercial company, `open_commercial` configures an accounting object
+*without opening it*, assigns it to `BSCIALApplication100c.CptaApplication`,
+configures the commercial object and opens that. Sage then opens both
+databases, and closing the commercial object closes both.
+
+## Every call goes through one choke point
+
+Business wrappers never call pywin32 directly. Reading `customer.ct_intitule`:
+
+1. the `StrField` descriptor asks the object's `ComDispatch` for property `CT_Intitule`;
+2. `ComScope.check()` verifies the connection is open and that this is the owning thread;
+3. the DISPID for `CT_Intitule` is looked up once per interface and cached;
+4. the backend calls `IDispatch::Invoke`;
+5. a COM failure is translated into a `sage100` exception carrying the HRESULT, Sage's message and a hint;
+6. the result is normalised (`from_com`) and converted to the field's declared type (`str`).
+
+This is also what `.raw` exposes for members the typed API does not wrap yet:
+the same checks, conversions and error mapping, without the typed declarations.
+See [low-level COM access](/docs/low-level-com).
+
+## Testability by design
+
+`ComBackend` is a `Protocol`. Production uses `Pywin32Backend`; the test suite
+substitutes an in-memory fake that models `IDispatch` behaviour, so the
+business layer is tested on any OS. Three test layers exist:
+
+| Layer | Needs | Purpose |
+|---|---|---|
+| Unit | nothing | Logic, mapping, conversions, against a simulated COM server |
+| Contract | Windows + pywin32 | Real pywin32 behaviour, against `Scripting.Dictionary` (ships with Windows) |
+| Integration | Windows, 32-bit Python, Sage, a test company | Real Sage behaviour (skipped unless configured) |
+
+Only the integration layer can move a feature from "awaiting verification" to
+"verified". See [contributing](/docs/contributing) for how to run it.

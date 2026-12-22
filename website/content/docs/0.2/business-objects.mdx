@@ -1,0 +1,142 @@
+---
+title: Working with business objects
+description: Factories, persistent objects, fields, references and the naming rules that map Sage members to Python.
+---
+
+PySage100 mirrors the structure of Sage Objets Métiers so that Sage developers
+recognise it, while behaving like ordinary Python.
+
+| Sage concept | PySage100 | Example |
+|---|---|---|
+| Application property `FactoryXxx` | factory property on the application | `cpta.customers` |
+| `IBITypeObjectFactory` | `Factory` subclass | `CustomerFactory` |
+| `ExistNumero` / `ReadNumero` … | `exists()` / `read()` | `cpta.customers.read("CARAT")` |
+| `List`, `ListOrderXxx`, `QueryXxx` | method returning a `SageCollection` | `cpta.accounts.query_actif_order_numero()` |
+| `IBICollection` (`Count`, 1-based `Item`) | `SageCollection` (0-based sequence) | `len(col)`, `col[0]`, `col[-1]`, `col[:10]` |
+| `IBIPersistObject` | `PersistentObject` | `customer.read()`, `customer.ispersistant` |
+| Property `CT_Num` | attribute `ct_num` | `customer.ct_num` |
+| Object property `CompteGPrinc` | attribute returning a wrapper or `None` | `customer.comptegprinc` |
+| Method `Solde()`, `CT_Stat(n)` | snake_case method | `customer.solde()`, `customer.ct_stat(1)` |
+| Enumeration `TiersType` | `TypeLibEnum` subclass | `TiersType.CLIENT` |
+
+## Factories
+
+Factories are properties of an open application. They are created once per
+connection and released when it closes.
+
+| Accounting (`cpta`) | Commercial (`cial`) |
+|---|---|
+| `journals`, `accounts`, `third_parties`, `customers`, `suppliers`, `currencies`, `taxes` | `articles`, `families`, `depots` (plus `cial.accounting.*`) |
+
+Every factory has `list()` (Sage `List`) and `list_forward()` (Sage
+`ListForward`, documented by Sage as faster for a single forward pass). Each
+one adds only the lookups its Sage interface defines; there is no generic
+query language.
+
+```python context="cpta"
+print(cpta.journals.exists("VTE"))        # ExistNumero
+journal = cpta.journals.read("VTE")       # ReadNumero
+for account in cpta.accounts.query_actif_order_numero():
+    print(account.cg_num, account.cg_intitule)
+```
+
+Lookup keys differ by factory because Sage's do. Taxes pair `ExistCode` with
+`ReadNumero`; depots are read by title or by internal number; families by
+type *and* code. The [accounting](/docs/accounting) and
+[commercial](/docs/commercial) pages list them all.
+
+## Objects and fields
+
+Each attribute access is **one COM property read**, converted to the declared
+Python type:
+
+| Field type | Python value | Notes |
+|---|---|---|
+| `StrField` | `str` | an empty value becomes `""` |
+| `BoolField` | `bool` | integers 0 / non-zero accepted |
+| `IntField` | `int` | |
+| `FloatField` | `float` | `int` and `Decimal` accepted and converted |
+| `DateField` | `datetime` or `None` | COM day zero (1899-12-30), Sage's "no date", becomes `None` (pending verification) |
+| `EnumField` | enum member, or `int` | `int` when Sage returns a constant the package does not declare |
+| `RefField` | another wrapper, or `None` | `None` for Sage's `Nothing` |
+
+If Sage returns an unexpected type, `SageConversionError` names the field and
+the Sage property, so a mismatch with your Sage version is reported instead
+of being silently converted.
+
+```python context="cpta"
+customer = cpta.customers.read("CARAT")
+print(customer.ct_intitule, customer.ct_encours)  # str, float
+print(customer.ct_type)                           # TiersType member
+print(customer.ct_datecreate)                     # datetime or None
+if customer.adresse is not None:                  # nested IAdresse
+    print(customer.adresse.code_postal, customer.adresse.ville)
+```
+
+Values are **not cached**, because Sage may change them underneath you. Read a
+field once into a local variable rather than inside a tight loop.
+
+## Fields are read-only in this version
+
+Assigning to a field raises `AttributeError`, even for properties Sage
+documents as writable:
+
+```python context="cpta" raises="AttributeError"
+customer = cpta.customers.read("CARAT")
+customer.ct_intitule = "New name"  # read-only in this version of sage100
+```
+
+Each field records whether the Sage reference documents it as writable
+(`Field.writable`), so the API reference can show it. Writing will be enabled
+together with persistence (`Write`, `WriteDefault`, `Remove`) in a later
+phase; see the [roadmap](/docs/limitations-roadmap).
+
+## Persistent objects
+
+Business objects derive from `PersistentObject` (`IBIPersistObject`):
+
+| Member | Sage | Description |
+|---|---|---|
+| `read()` | `Read()` | Reload the object from the database |
+| `refresh()` | `Refresh()` | Re-read the object if it was modified |
+| `ismodified` | `IsModified` | Whether a property changed since the last write |
+| `ispersistant` | `IsPersistant` | Whether the object exists in the database |
+
+## Naming rules
+
+- **Properties** keep their Sage name, lower-cased: `CT_Intitule` →
+  `ct_intitule`, `JO_NumPiece` → `jo_numpiece`, `CompteG` → `compteg`.
+  Searching the Sage reference for a property finds the attribute.
+- **Methods** use the snake_case form of the Sage name:
+  `QueryActifOrderNumero` → `query_actif_order_numero`, `StockReel` →
+  `stock_reel`. The common lookups are shortened to `exists()` and `read()`;
+  their docstrings name the Sage member.
+- **Classes** use English names and document their interface: `Customer`
+  (`IBOClient3`), `GeneralAccount` (`IBOCompteG3`).
+
+## Introspection
+
+Every wrapper class can describe itself, which is how the
+[API reference](/reference) is organised:
+
+```python
+from sage100.modules.accounting import Customer
+
+print(Customer.sage_interface())  # IBOClient3
+for name, field in Customer.sage_fields().items():
+    print(name, field.sage_name, field.writable)
+```
+
+## Inheritance
+
+Third parties show the pattern. `Customer` and `Supplier` inherit everything
+from `TradingPartner`, which inherits from `ThirdParty`:
+
+```text
+ComWrapper
+└── PersistentObject      IBIPersistObject
+    └── ThirdParty        IBOTiers3        (cpta.third_parties)
+        └── TradingPartner  IBOTiersPart3
+            ├── Customer    IBOClient3     (cpta.customers)
+            └── Supplier    IBOFournisseur3 (cpta.suppliers)
+```

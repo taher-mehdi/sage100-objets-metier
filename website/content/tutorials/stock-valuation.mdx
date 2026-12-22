@@ -1,0 +1,79 @@
+---
+title: Stock valuation by family
+description: Open a commercial company, walk the articles of a family and value their stock at a date.
+level: Intermediate
+duration: 20 minutes
+order: 4
+---
+
+This tutorial opens a commercial company (with its linked accounting company),
+reads an article family by type and code, and values the stock of each article
+at a chosen date.
+
+## 1. Configure
+
+```bat
+set SAGE100_GCM=C:\Sage\Data\BIJOU.gcm
+set SAGE100_MAE=C:\Sage\Data\BIJOU.mae
+```
+
+## 2. Families are read by type and code
+
+Sage identifies families by type *and* code, so `read` takes both, type first:
+
+```python context="cial"
+from sage100.modules.commercial import FamilleType
+
+if cial.families.exists(FamilleType.DETAIL, "BIJOUX"):
+    family = cial.families.read(FamilleType.DETAIL, "BIJOUX")
+    print(family.fa_codefamille, family.fa_intitule)
+```
+
+## 3. The valuation script
+
+```python
+import os
+import sys
+from datetime import date
+
+from sage100 import Credentials, Sage100Error, open_commercial
+from sage100.modules.commercial import FamilleType
+
+gcm, mae = os.environ.get("SAGE100_GCM"), os.environ.get("SAGE100_MAE")
+if not gcm or not mae:
+    sys.exit("Set SAGE100_GCM and SAGE100_MAE.")
+
+family_code = "BIJOUX"
+on = date(2025, 12, 31)
+
+try:
+    with open_commercial(gcm, accounting_path=mae, credentials=Credentials.from_env()) as cial:
+        if not cial.families.exists(FamilleType.DETAIL, family_code):
+            sys.exit(f"No detail family {family_code!r}.")
+        family = cial.families.read(FamilleType.DETAIL, family_code)
+
+        total_value = 0.0
+        print(f"Stock of {family.fa_intitule} on {on:%d/%m/%Y}")
+        for article in cial.articles.query_famille(family):
+            if article.ar_sommeil:
+                continue
+            quantity = article.stock_qte(on)
+            value = article.stock_valeur(on)
+            total_value += value
+            print(f"{article.ar_ref:<19} {article.ar_design[:35]:<35} {quantity:>10.2f} {value:>12.2f}")
+        print(f"{'Total':<55} {total_value:>23.2f}")
+except Sage100Error as exc:
+    sys.exit(f"Failed: {exc}")
+```
+
+## Going further
+
+- `article.stock_reel()`, `stock_reserve()`, `stock_commande()` and
+  `stock_dispo()` give the current figures without a date.
+- `article.ar_suivistock` tells you the valuation method (`SuiviStockType.CMUP`,
+  `FIFO`, `LOT`, …).
+- Per-gamme and per-depot stock are not wrapped yet; see the
+  [roadmap](/docs/limitations-roadmap).
+
+The repository's `examples/commercial/article_stock.py` is a shorter version of
+this script; it is shown on the [examples](/examples) page.

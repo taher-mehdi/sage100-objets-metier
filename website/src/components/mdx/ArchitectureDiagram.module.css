@@ -1,0 +1,111 @@
+.figure {
+  margin: 8px 0 32px;
+}
+
+.stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 640px;
+}
+
+.item {
+  margin: 0;
+}
+
+.layer {
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius);
+  padding: 12px 16px;
+  background: var(--ps-surface);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.name {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.detail {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--ps-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ps-text-muted);
+}
+
+.app {
+  background: var(--ps-surface-alt);
+}
+
+.lib {
+  border-color: var(--ps-green);
+  background: var(--ps-green-tint);
+  border-left-width: 4px;
+}
+
+.dep {
+  background: var(--ps-surface-subtle);
+}
+
+.sage {
+  border-style: dashed;
+  border-width: 2px;
+  background: #fff;
+}
+
+.data {
+  background: var(--ps-surface-alt);
+}
+
+.arrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding-left: 28px;
+}
+
+.arrowLine {
+  position: relative;
+  width: 2px;
+  height: 100%;
+  background: var(--ps-border);
+}
+
+.arrowLine::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: -4px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--ps-border);
+}
+
+.arrowLabel {
+  font-size: 12px;
+  color: var(--ps-text-muted);
+}
+
+.caption {
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--ps-text-muted);
+  max-width: 640px;
+}
+
+.compact .layer {
+  padding: 10px 14px;
+}
+
+.compact .arrow {
+  height: 22px;
+}

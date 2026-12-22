@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.python-version
+
+# Tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+site/
+
+# Never commit Sage company files, credentials or local settings
+*.mae
+*.gcm
+*.mdp
+*.imo
+*.bdb
+.env
+.env.*

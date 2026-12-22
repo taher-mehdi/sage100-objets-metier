@@ -1,0 +1,83 @@
+---
+title: Aged receivables report
+description: Build an overdue-balance report per customer from Sage's balance methods.
+level: Intermediate
+duration: 20 minutes
+order: 3
+---
+
+Credit controllers want to know who owes what, and for how long. Sage computes
+the buckets for each customer; PySage100 exposes them as methods of
+`TradingPartner`, which `Customer` inherits.
+
+| Method | Sage member | Meaning |
+|---|---|---|
+| `solde()` | `Solde()` | Balance |
+| `solde_non_echus()` | `SoldeNonEchus()` | Not yet due |
+| `solde_echus1()` | `SoldeEchus1()` | Overdue by one month |
+| `solde_echus2()` | `SoldeEchus2()` | Overdue by two months |
+| `solde_echus3()` | `SoldeEchus3()` | Overdue by three months |
+| `depassement_encours()` | `DepassementEncours()` | Amount over the credit limit |
+| `dernier_reglement()` | `DernierReglement()` | Date of the last payment, or `None` |
+
+## The report
+
+```python
+from dataclasses import dataclass
+from datetime import datetime
+
+from sage100 import Credentials, open_accounting
+
+
+@dataclass(frozen=True)
+class Aged:
+    number: str
+    name: str
+    not_due: float
+    overdue_1: float
+    overdue_2: float
+    overdue_3: float
+    over_limit: float
+    last_payment: datetime | None
+
+    @property
+    def overdue(self) -> float:
+        return self.overdue_1 + self.overdue_2 + self.overdue_3
+
+
+with open_accounting(r"C:\Sage\Data\BIJOU.mae", credentials=Credentials.from_env()) as cpta:
+    report = [
+        Aged(
+            number=c.ct_num,
+            name=c.ct_intitule,
+            not_due=c.solde_non_echus(),
+            overdue_1=c.solde_echus1(),
+            overdue_2=c.solde_echus2(),
+            overdue_3=c.solde_echus3(),
+            over_limit=c.depassement_encours(),
+            last_payment=c.dernier_reglement(),
+        )
+        for c in cpta.customers.list_forward()
+        if not c.ct_sommeil
+    ]
+
+report.sort(key=lambda row: row.overdue, reverse=True)
+print(f"{'Customer':<17} {'Name':<30} {'Not due':>10} {'1 month':>10} {'2 months':>10} {'3 months':>10}")
+for row in report[:20]:
+    print(f"{row.number:<17} {row.name[:30]:<30} {row.not_due:>10.2f} "
+          f"{row.overdue_1:>10.2f} {row.overdue_2:>10.2f} {row.overdue_3:>10.2f}")
+
+flagged = [row for row in report if row.over_limit > 0]
+print(f"\n{len(flagged)} customer(s) over their credit limit")
+```
+
+## Notes
+
+- The buckets are computed by Sage; how they are defined (due dates, months)
+  follows your Sage configuration.
+- `dernier_reglement()` returns `None` when Sage reports "no date"; the mapping
+  of COM day zero to `None` is pending verification on a real installation.
+- Members such as `portefeuille()` (open delivery notes and invoices) are only
+  meaningful when Gestion commerciale is used, according to the Sage reference.
+
+Next: [stock valuation by family](/tutorials/stock-valuation).

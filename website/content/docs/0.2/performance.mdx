@@ -1,0 +1,49 @@
+---
+title: Performance and caching
+description: What the library caches, what it deliberately does not, and how to keep integrations fast.
+---
+
+Optimisation in this project follows measurements. Until benchmarks exist on a
+real installation, the rules are deliberately conservative.
+
+## What is cached
+
+| Data | Scope | Invalidation | Why it is safe |
+|---|---|---|---|
+| DISPIDs (member name → dispatch id) | process, keyed by interface IID | `sage100.com.clear_dispid_cache()` | DISPIDs are fixed by the interface definition; only plain integers are stored. Objects without type information use a per-object cache. |
+| Enumeration tables | process, keyed by type library | none needed | Names and integers read from the installed type library, no COM references |
+| Discovery results | process, default registry reader only | `sage100.clear_discovery_cache()` | The registry only changes when Sage is installed or re-registered |
+| Factories | one connection | released on `close()` | They belong to the application object |
+
+Iterating over a thousand customers therefore resolves each member name once,
+not a thousand times.
+
+## What is not cached
+
+- **Live COM objects** across connections: their validity depends on the
+  connection and the thread.
+- **Business data** (field values): Sage may change them underneath you.
+
+## Practical advice
+
+- **Keep a connection open for a batch** of work instead of reopening per item;
+  opening a company is expensive.
+- **Read each field once.** Every attribute access is a COM call; store values
+  in local variables.
+- **Iterate once** and prefer `list_forward()` for a single pass.
+- **Filter on the server** with `query_*` methods when Sage offers one, rather
+  than reading everything and filtering in Python.
+- **Reuse discovery** when you open many connections:
+  `installation = discover()` then `open_accounting(path, installation=installation)`.
+
+```python norun
+from sage100 import discover, open_accounting
+
+installation = discover()  # one registry scan
+for path in (r"C:\Sage\Data\BIJOU.mae", r"C:\Sage\Data\BIJOU2.mae"):
+    with open_accounting(path, installation=installation) as cpta:
+        print(path, len(cpta.journals.list()))
+```
+
+Benchmarks that separate Python overhead (conversion, checks) from COM and
+Sage time are on the [roadmap](/docs/limitations-roadmap).

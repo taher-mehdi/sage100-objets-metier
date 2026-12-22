@@ -1,0 +1,101 @@
+---
+title: Export customers to CSV
+description: Read every active customer with address, contact details and balance, and write a CSV file.
+level: Beginner
+duration: 15 minutes
+order: 2
+---
+
+A classic first integration: a nightly CSV export for a BI tool or a CRM
+import. You will open an accounting company, iterate customers once, copy
+plain values out of Sage objects and write them with the standard `csv`
+module.
+
+## 1. Configure the environment
+
+```bat
+set SAGE100_MAE=C:\Sage\Data\BIJOU.mae
+set SAGE100_USER=<Administrateur>
+set SAGE100_PASSWORD=
+```
+
+## 2. Read one customer first
+
+Start small and check the fields you need exist and look right:
+
+```python context="cpta"
+customer = cpta.customers.read("CARAT")
+print(customer.ct_num, customer.ct_intitule, customer.ct_sommeil)
+print(customer.adresse.ville if customer.adresse else "no address")
+print(customer.telecom.email if customer.telecom else "no telecom")
+print(customer.solde())
+```
+
+## 3. The export script
+
+```python
+import csv
+import os
+import sys
+
+from sage100 import Credentials, Sage100Error, open_accounting
+
+FIELDS = ["number", "name", "postcode", "city", "email", "phone", "balance"]
+
+
+def customer_rows(cpta):
+    for customer in cpta.customers.list_forward():  # one forward pass
+        if customer.ct_sommeil:                      # skip dormant customers
+            continue
+        address = customer.adresse
+        telecom = customer.telecom
+        yield {
+            "number": customer.ct_num,
+            "name": customer.ct_intitule,
+            "postcode": address.code_postal if address else "",
+            "city": address.ville if address else "",
+            "email": telecom.email if telecom else "",
+            "phone": telecom.telephone if telecom else "",
+            "balance": f"{customer.solde():.2f}",
+        }
+
+
+def main() -> None:
+    path = os.environ.get("SAGE100_MAE")
+    if not path:
+        sys.exit("Set SAGE100_MAE to the path of a .mae file.")
+    try:
+        with open_accounting(path, credentials=Credentials.from_env()) as cpta:
+            rows = list(customer_rows(cpta))  # read everything while connected
+    except Sage100Error as exc:
+        sys.exit(f"Export failed: {exc}")
+
+    with open("customers.csv", "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=FIELDS, delimiter=";")
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"Wrote {len(rows)} customers to customers.csv")
+
+
+main()
+```
+
+## Why it is written this way
+
+- **`list_forward()`**: Sage documents `ListForward` as faster than `List` for
+  a single pass.
+- **Plain dictionaries**: rows contain only strings, so they stay valid after
+  the connection closes. Sage objects would raise `SageConnectionError` outside
+  the `with` block.
+- **Each field read once**: `customer.adresse` is stored in a variable because
+  every attribute access is a COM call.
+- **Credentials from the environment**: nothing secret in the script.
+- **`;` delimiter**: friendlier for French spreadsheet software, where `,` is
+  the decimal separator.
+
+## Variations
+
+- Use `cpta.customers.list_order_classement()` to export in sort-key order.
+- Add overdue amounts with `customer.solde_echus1()` and friends; see the
+  [aged receivables](/tutorials/aged-receivables) tutorial.
+- Write JSON instead: `json.dump(rows, fh, ensure_ascii=False, indent=2)`.

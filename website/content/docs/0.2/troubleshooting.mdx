@@ -1,0 +1,97 @@
+---
+title: Troubleshooting
+description: Diagnose COM registration, bitness, opening and threading problems.
+---
+
+Start every investigation with:
+
+```bat
+python -m sage100 doctor
+```
+
+It opens no company and tells you what the registry contains and whether this
+Python can load it.
+
+## "Class not registered" although Sage is installed
+
+**Symptom:** `SageInstallationError` mentioning `REGDB_E_CLASSNOTREG`, or
+`doctor` shows a registration in the `32-bit` view marked
+`not loadable from this Python`.
+
+**Cause:** almost always a **bitness mismatch**. Sage's `Objets100c.dll` is
+32-bit and your Python is 64-bit. A 64-bit process does not see 32-bit COM
+registrations and cannot load a 32-bit DLL.
+
+**Fix:** install and use a 32-bit Python, for example `py -3.12-32`.
+
+## No registration found at all
+
+- The Objets Métiers **runtime** (or SDK) is not installed on this machine.
+  Sage distributes it separately from the client applications; client machines
+  need the user runtime, and the DLL installed by the developer kit must not be
+  redistributed. Obtain the right component from Sage or your Sage partner.
+- The DLL was copied but not registered. Register it from an elevated command
+  prompt with the **32-bit** `regsvr32`. The path differs by version;
+  `doctor --exhaustive` lists what exists.
+
+  ```bat
+  %WINDIR%\SysWOW64\regsvr32.exe "C:\Path\To\Objets100c.dll"
+  ```
+
+- Side-by-side (registration-free) deployment: pass the CLSID explicitly with
+  `open_accounting(..., clsid="{...}")`, and make sure the activation context
+  is set up as Sage documents.
+
+## Registered, right bitness, still failing
+
+| Symptom | Likely cause |
+|---|---|
+| `CO_E_CLASSSTRING` | The CLSID or ProgID passed with `clsid=` is malformed |
+| `E_ACCESSDENIED` | The Windows user cannot read the registry keys or the DLL |
+| Still failing right after installing or re-registering | Discovery results are cached per process: call `sage100.clear_discovery_cache()` or restart Python |
+
+## Opening a company fails
+
+`SageConnectionError` carries Sage's own message. Common causes:
+
+- wrong path, or wrong extension (`.mae` for accounting, `.gcm` for commercial);
+- the company is locked by an exclusive operation in Sage;
+- wrong user name or password;
+- the database version is newer or older than the installed runtime.
+
+For a commercial company, both the `.gcm` and the linked `.mae` must be
+reachable, and the accounting credentials default to the commercial ones
+(pass `accounting_credentials=` when they differ).
+
+## `SageThreadingError`
+
+- **"used from thread …; it belongs to thread …"**: an object crossed threads.
+  Open one connection per thread; see [COM threading](/docs/threading).
+- **"already initialised as a multithreaded COM apartment"**: another library
+  initialised COM as MTA on this thread. Use a fresh thread, or set
+  `sys.coinit_flags = 2` before importing `pythoncom`.
+
+## `SageObjectError` on a member
+
+The member probably does not exist in your Sage version, or the object is not
+of the expected interface. This is exactly what compatibility reports record:
+run `tests/integration/test_read_model.py` on a test company and attach its
+output to a [compatibility report](/compatibility).
+
+## `SageConversionError` on a field
+
+Sage returned a type the field does not expect, for example a number where a
+string was declared. The message names the class, the Python attribute and the
+Sage property. Please report it, with your Sage version, so the declaration
+can be corrected.
+
+## A `ResourceWarning` about an unclosed connection
+
+An application was garbage-collected without `close()`. Use `with`, or close
+in `finally`; see [connection lifecycle](/docs/connection-lifecycle).
+
+## Still stuck?
+
+Open a [bug report](/community) with `python -m sage100 doctor --json`, your
+Sage version and edition, your Python version and architecture, and the full
+`str(exc)`. Never attach company files or passwords.
